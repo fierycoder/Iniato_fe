@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../config/theme.dart';
+import '../config/design_system.dart';
 import '../models/fare_estimate.dart';
 
-/// Widget displaying fare breakdown: distance, total, per-passenger share.
+/// Widget displaying fare breakdown: distance, total, per-passenger share (Concept C).
 class FareBreakdownWidget extends StatelessWidget {
   final FareEstimate fare;
   final int passengers;
@@ -18,18 +18,18 @@ class FareBreakdownWidget extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: IniatoTheme.green.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(IniatoTheme.radiusMd),
-        border: Border.all(color: IniatoTheme.green.withOpacity(0.15)),
+        color: IniatoColors.lightMint,
+        borderRadius: BorderRadius.circular(IniatoRadius.card),
+        border: Border.all(color: IniatoColors.border),
       ),
       child: Column(
         children: [
           _buildRow('Distance', '${fare.distanceKm.toStringAsFixed(1)} km'),
-          const Divider(height: 16),
+          const Divider(height: 18, color: IniatoColors.border),
           _buildRow('Total fare', '₹${fare.totalFare.toStringAsFixed(0)}'),
-          const Divider(height: 16),
+          const Divider(height: 18, color: IniatoColors.border),
           _buildRow(
-            'Your share ($passengers riders)',
+            'Your share ($passengers ${passengers == 1 ? 'rider' : 'riders'})',
             '₹${fare.perPassengerFare.toStringAsFixed(0)}',
             isHighlighted: true,
           ),
@@ -45,17 +45,14 @@ class FareBreakdownWidget extends StatelessWidget {
         Text(
           label,
           style: isHighlighted
-              ? IniatoTheme.subheading.copyWith(fontSize: 15)
-              : IniatoTheme.body,
+              ? IniatoTypography.cardHeading
+              : IniatoTypography.secondary,
         ),
         Text(
           value,
           style: isHighlighted
-              ? IniatoTheme.subheading.copyWith(
-                  color: IniatoTheme.green,
-                  fontSize: 18,
-                )
-              : IniatoTheme.body.copyWith(fontWeight: FontWeight.w600),
+              ? IniatoTypography.fare.copyWith(fontSize: 22)
+              : IniatoTypography.body.copyWith(fontWeight: FontWeight.w700),
         ),
       ],
     );

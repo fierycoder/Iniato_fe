@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
-import '../config/theme.dart';
+import '../config/design_system.dart';
+import '../models/fare_estimate.dart';
 import '../models/ride.dart';
 import '../models/ride_match.dart';
-import '../models/fare_estimate.dart';
 import '../services/ride_service.dart';
-import '../widgets/iniato_button.dart';
 import '../widgets/fare_breakdown.dart';
+import '../widgets/iniato_button.dart';
+import '../widgets/iniato_components.dart';
+import '../widgets/iniato_illustrations.dart';
 import 'active_ride_screen.dart';
 
-/// Confirm and book a ride — shows driver, route, fare, co-riders.
+/// Confirm and book a ride — Concept C.
 class RideDetailsScreen extends StatefulWidget {
   final MatchingRide ride;
   final FareEstimate? fareEstimate;
@@ -72,274 +74,302 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Error connecting to server')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error connecting to server')),
+        );
+      }
     }
     if (mounted) setState(() => _isBooking = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: IniatoTheme.surface,
-      appBar: AppBar(
-        title: const Text('Ride Details'),
-        backgroundColor: IniatoTheme.green,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ─── Route Card ───
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(IniatoTheme.radiusMd),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  // Pickup
-                  Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                          color: IniatoTheme.green,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('PICKUP',
-                                style: IniatoTheme.caption.copyWith(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1)),
-                            const SizedBox(height: 2),
-                            Text(widget.pickupName,
-                                style: IniatoTheme.body
-                                    .copyWith(fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 2,
-                          height: 30,
-                          color: IniatoTheme.green.withOpacity(0.3),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Destination
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on,
-                          size: 14, color: IniatoTheme.error),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('DROP-OFF',
-                                style: IniatoTheme.caption.copyWith(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1)),
-                            const SizedBox(height: 2),
-                            Text(widget.destName,
-                                style: IniatoTheme.body
-                                    .copyWith(fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
+    final driverName = widget.ride.driverName ?? 'Driver';
+    final initials = driverName.isNotEmpty
+        ? driverName
+            .trim()
+            .split(' ')
+            .map((e) => e[0])
+            .take(2)
+            .join()
+            .toUpperCase()
+        : 'D';
 
-            // ─── Driver Info ───
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(IniatoTheme.radiusMd),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: IniatoTheme.green.withOpacity(0.1),
-                    child: const Icon(Icons.person,
-                        color: IniatoTheme.green, size: 28),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.ride.driverName ?? 'Driver',
-                          style: IniatoTheme.subheading.copyWith(fontSize: 16),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Icon(Icons.star, size: 14, color: IniatoTheme.yellowDark),
-                            const SizedBox(width: 4),
-                            Text('4.8',
-                                style: IniatoTheme.caption
-                                    .copyWith(fontWeight: FontWeight.w600)),
-                            const SizedBox(width: 12),
-                            Icon(Icons.people,
-                                size: 14, color: IniatoTheme.textSecondary),
-                            const SizedBox(width: 4),
-                            Text('${widget.ride.coRiderCount} co-riders',
-                                style: IniatoTheme.caption),
-                          ],
-                        ),
-                      ],
+                  IconButton(
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: IniatoColors.textPrimary,
                     ),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'Confirm seat',
+                    style: IniatoTypography.screenHeading,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
 
-            // ─── Co-riders ───
-            if (widget.ride.passengerNames.isNotEmpty) ...[
-              Text('Co-riders',
-                  style: IniatoTheme.subheading.copyWith(fontSize: 15)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: widget.ride.passengerNames.map((name) {
-                  return Chip(
-                    avatar: const CircleAvatar(
-                      backgroundColor: IniatoTheme.green,
-                      child:
-                          Icon(Icons.person, color: Colors.white, size: 14),
-                    ),
-                    label: Text(name, style: IniatoTheme.caption),
-                    backgroundColor: Colors.white,
-                    side: BorderSide(color: Colors.grey.shade200),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // ─── Fare Breakdown ───
-            if (widget.fareEstimate != null) ...[
-              Text('Fare Estimate',
-                  style: IniatoTheme.subheading.copyWith(fontSize: 15)),
-              const SizedBox(height: 8),
-              FareBreakdownWidget(
-                fare: widget.fareEstimate!,
-                passengers: widget.ride.coRiderCount + 1,
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // ─── Payment Method ───
-            Text('Payment Method',
-                style: IniatoTheme.subheading.copyWith(fontSize: 15)),
-            const SizedBox(height: 8),
-            Row(
-              children: ['CASH', 'UPI', 'WALLET'].map((method) {
-                final selected = _selectedPayment == method;
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _selectedPayment = method),
-                    child: Container(
-                      margin: EdgeInsets.only(
-                          right: method != 'WALLET' ? 8 : 0),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Route Summary Card
+                    Container(
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: selected
-                            ? IniatoTheme.green.withOpacity(0.1)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: selected
-                              ? IniatoTheme.green
-                              : Colors.grey.shade300,
-                          width: selected ? 2 : 1,
-                        ),
+                        color: IniatoColors.lightMint,
+                        borderRadius: BorderRadius.circular(IniatoRadius.card),
                       ),
-                      child: Column(
+                      child: Row(
                         children: [
-                          Icon(
-                            method == 'CASH'
-                                ? Icons.money
-                                : method == 'UPI'
-                                    ? Icons.account_balance
-                                    : Icons.account_balance_wallet,
-                            color: selected
-                                ? IniatoTheme.green
-                                : IniatoTheme.textSecondary,
-                            size: 22,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            method[0] + method.substring(1).toLowerCase(),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight:
-                                  selected ? FontWeight.w600 : FontWeight.normal,
-                              color: selected
-                                  ? IniatoTheme.green
-                                  : IniatoTheme.textSecondary,
+                          const IniatoRouteIndicator(
+                              lineHeight: 28, nodeSize: 13),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'PICKUP',
+                                  style: IniatoTypography.caption.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                                Text(
+                                  widget.pickupName,
+                                  style: IniatoTypography.body.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'DROP-OFF',
+                                  style: IniatoTypography.caption.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                                Text(
+                                  widget.destName,
+                                  style: IniatoTypography.body.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 28),
+                    const SizedBox(height: 16),
 
-            // ─── Confirm Button ───
-            IniatoButton(
-              label: 'Confirm Ride',
-              onPressed: _confirmRide,
-              isLoading: _isBooking,
-              icon: Icons.check_circle,
+                    // Driver & Vehicle Card
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(IniatoRadius.card),
+                        border: Border.all(color: IniatoColors.border),
+                        boxShadow: IniatoShadows.card,
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: IniatoColors.softMint,
+                            child: Text(
+                              initials,
+                              style: IniatoTypography.cardHeading.copyWith(
+                                color: IniatoColors.primaryGreen,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  driverName,
+                                  style: IniatoTypography.cardHeading,
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 16,
+                                      color: IniatoColors.brandOrange,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '4.8',
+                                      style: IniatoTypography.caption.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: IniatoColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    const Icon(
+                                      Icons.people_outline_rounded,
+                                      size: 16,
+                                      color: IniatoColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${widget.ride.coRiderCount} co-riders',
+                                      style: IniatoTypography.caption,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const AutoRickshawIllustration(size: 56),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Co-riders
+                    if (widget.ride.passengerNames.isNotEmpty) ...[
+                      const Text(
+                        'Co-riders',
+                        style: IniatoTypography.sectionHeading,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: widget.ride.passengerNames.map((name) {
+                          return Chip(
+                            avatar: const CircleAvatar(
+                              backgroundColor: IniatoColors.primaryGreen,
+                              child: Icon(
+                                Icons.person_rounded,
+                                color: Colors.white,
+                                size: 14,
+                              ),
+                            ),
+                            label: Text(name, style: IniatoTypography.caption),
+                            backgroundColor: IniatoColors.lightMint,
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Fare Breakdown
+                    if (widget.fareEstimate != null) ...[
+                      const Text(
+                        'Estimated fare',
+                        style: IniatoTypography.sectionHeading,
+                      ),
+                      const SizedBox(height: 8),
+                      FareBreakdownWidget(
+                        fare: widget.fareEstimate!,
+                        passengers: widget.ride.coRiderCount + 1,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Payment Method
+                    const Text(
+                      'Payment method',
+                      style: IniatoTypography.sectionHeading,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: ['CASH', 'UPI', 'WALLET'].map((method) {
+                        final selected = _selectedPayment == method;
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () =>
+                                setState(() => _selectedPayment = method),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              margin: EdgeInsets.only(
+                                right: method != 'WALLET' ? 10 : 0,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? IniatoColors.softMint
+                                    : Colors.white,
+                                borderRadius:
+                                    BorderRadius.circular(IniatoRadius.button),
+                                border: Border.all(
+                                  color: selected
+                                      ? IniatoColors.primaryGreen
+                                      : IniatoColors.border,
+                                  width: selected ? 1.8 : 1.2,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    method == 'CASH'
+                                        ? Icons.payments_outlined
+                                        : method == 'UPI'
+                                            ? Icons.account_balance_outlined
+                                            : Icons
+                                                .account_balance_wallet_outlined,
+                                    color: selected
+                                        ? IniatoColors.primaryGreen
+                                        : IniatoColors.textSecondary,
+                                    size: 22,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    method[0] +
+                                        method.substring(1).toLowerCase(),
+                                    style: IniatoTypography.caption.copyWith(
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: selected
+                                          ? IniatoColors.primaryGreen
+                                          : IniatoColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 28),
+
+                    IniatoButton(
+                      label: 'Confirm seat',
+                      trailingIcon: Icons.arrow_forward_rounded,
+                      onPressed: _confirmRide,
+                      isLoading: _isBooking,
+                      height: 56,
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 16),
           ],
         ),
       ),

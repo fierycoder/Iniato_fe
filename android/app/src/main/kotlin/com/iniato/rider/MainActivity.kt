@@ -1,4 +1,4 @@
-package com.initao.iniato_fe
+package com.iniato.rider
 
 import io.flutter.embedding.android.FlutterActivity
 

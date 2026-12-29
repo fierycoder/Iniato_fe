@@ -5,16 +5,22 @@ class ApiConfig {
   // Android Emulator : 'http://10.0.2.2:8081'
   // Physical device  : 'http://192.168.1.30:8081'   ← your machine's LAN IP
   // Windows desktop  : 'http://localhost:8081'
-  static const String baseUrl = 'http://192.168.33.118:8081';
+  static const String baseUrl = 'https://iniato.duckdns.org';
 
   // WebSocket
-  static const String wsUrl = 'http://192.168.33.118:8081/ws/driver-location';
+  static const String wsUrl = 'https://iniato.duckdns.org/ws/driver-location';
 
-  // Mapbox
-  static const String mapboxToken =
-      'pk.eyJ1IjoiaW10aWZheiIsImEiOiJjbWprN3U3bGUwMTJ1M2twZ2s3bG45MWFpIn0.hNw5ey_P0O2t2VPMw-Ss2A';
-  static const String mapboxGeocodingBase =
-      'https://api.mapbox.com/geocoding/v5/mapbox.places';
+  // Google Maps
+  static const String googleMapsApiKey =
+      'AIzaSyBKnz2xdZbyfVFFq1AyRoz1svVXAPuyzbI';
+  static const String googleGeocodingBase =
+      'https://maps.googleapis.com/maps/api/geocode/json';
+  static const String googlePlacesAutocompleteBase =
+      'https://maps.googleapis.com/maps/api/place/autocomplete/json';
+  static const String googlePlaceDetailsBase =
+      'https://maps.googleapis.com/maps/api/place/details/json';
+  static const String googleDirectionsBase =
+      'https://maps.googleapis.com/maps/api/directions/json';
 
   // ─── Auth ───
   static const String registerRider = '/api/auth/register/rider'; // + /{phone}
@@ -34,7 +40,8 @@ class ApiConfig {
   static const String myRides = '/api/rides/my';
   static String leaveRide(int rideId) => '/api/rides/$rideId/leave';
   static String cancelRide(int rideId) => '/api/rides/$rideId/cancel';
-  static String requestDropOff(int rideId) => '/api/rides/$rideId/request-dropoff';
+  static String requestDropOff(int rideId) =>
+      '/api/rides/$rideId/request-dropoff';
   static String rateDriver(int rideId) => '/api/rides/$rideId/rate';
 
   // ─── Matching ───
@@ -49,4 +56,13 @@ class ApiConfig {
 
   // ─── Payments ───
   static const String paymentSplit = '/api/payments/split';
+
+  // ─── Direct Rides (Point-to-Point) ───
+  static const String directRideRequest = '/api/direct-rides/request';
+  static const String directRideEstimateDetailed =
+      '/api/direct-rides/estimate/detailed';
+  static const String directRideMyRides = '/api/direct-rides/my-rides';
+  static String directRideById(int rideId) => '/api/direct-rides/$rideId';
+  static String directRideCancel(int rideId) =>
+      '/api/direct-rides/$rideId/cancel';
 }

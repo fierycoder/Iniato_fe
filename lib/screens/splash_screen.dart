@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import '../config/design_system.dart';
 import '../config/theme.dart';
 import '../services/auth_service.dart';
+import '../widgets/iniato_components.dart';
+import '../widgets/iniato_illustrations.dart';
 import 'login_screen.dart';
-import '../screens/main_nav_screen.dart';
+import 'main_nav_screen.dart';
 
-/// Splash screen — shows logo, checks auth, routes accordingly.
+/// Splash screen — Concept C (Modern Organic).
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -21,15 +24,16 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    IniatoTheme.setSystemUI(dark: false);
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 900),
     );
     _fadeAnim = Tween(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
+      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
     );
-    _scaleAnim = Tween(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.elasticOut),
+    _scaleAnim = Tween(begin: 0.90, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
     );
     _controller.forward();
     _checkAuth();
@@ -43,11 +47,11 @@ class _SplashScreenState extends State<SplashScreen>
       context,
       PageRouteBuilder(
         pageBuilder: (_, __, ___) =>
-            loggedIn ? const MainNavScreen() : LoginScreen(),
+            loggedIn ? const MainNavScreen() : const LoginScreen(),
         transitionsBuilder: (_, animation, __, child) {
           return FadeTransition(opacity: animation, child: child);
         },
-        transitionDuration: const Duration(milliseconds: 500),
+        transitionDuration: const Duration(milliseconds: 350),
       ),
     );
   }
@@ -60,72 +64,53 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(gradient: IniatoTheme.backgroundGradient),
-        child: Center(
-          child: FadeTransition(
-            opacity: _fadeAnim,
-            child: ScaleTransition(
-              scale: _scaleAnim,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Logo icon
-                  Container(
-                    width: 100,
-                    height: 100,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.2),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const Spacer(flex: 2),
+            FadeTransition(
+              opacity:
+                  reduceMotion ? const AlwaysStoppedAnimation(1.0) : _fadeAnim,
+              child: ScaleTransition(
+                scale: reduceMotion
+                    ? const AlwaysStoppedAnimation(1.0)
+                    : _scaleAnim,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: IniatoSpacing.xxl,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const IniatoLogo(height: 150),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Shared autos, simpler journeys.',
+                        textAlign: TextAlign.center,
+                        style: IniatoTypography.sectionHeading.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: IniatoColors.textPrimary,
                         ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.local_taxi_rounded,
-                      size: 50,
-                      color: IniatoTheme.green,
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Iniato',
-                    style: TextStyle(
-                      fontSize: 42,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Share the ride, share the fare',
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.white.withOpacity(0.85),
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 48),
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white.withOpacity(0.7),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            const Spacer(flex: 1),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final sceneHeight = (MediaQuery.sizeOf(context).height * 0.30)
+                    .clamp(180.0, 290.0);
+                return SplashStreetScene(height: sceneHeight);
+              },
+            ),
+          ],
         ),
       ),
     );

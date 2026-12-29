@@ -4,8 +4,10 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../config/api_config.dart';
+import '../config/design_system.dart';
+import '../config/map_style.dart';
 import '../config/theme.dart';
 import '../models/ride.dart';
 import '../models/fare_estimate.dart';
@@ -13,6 +15,7 @@ import '../services/api_service.dart';
 import '../services/websocket_service.dart';
 import '../services/ride_service.dart';
 import '../widgets/iniato_button.dart';
+import '../widgets/iniato_components.dart';
 import 'ride_complete_screen.dart';
 import 'main_nav_screen.dart';
 
@@ -43,22 +46,25 @@ class ActiveRideScreen extends StatefulWidget {
 
 class _ActiveRideScreenState extends State<ActiveRideScreen> {
   final WebSocketService _wsService = WebSocketService();
-  MapboxMap? _mapController;
+  GoogleMapController? _mapController;
   StreamSubscription? _locationSub;
   StreamSubscription? _statusSub;
   Timer? _wsReconnectTimer;
 
   String _rideStatus = 'PENDING_ACCEPTANCE';
   double? _driverLat, _driverLng;
+  double? _currentFare;
+  int _activeRiderCount = 1;
   bool _isCancelling = false;
   bool _isRequestingDropOff = false;
   bool _dropOffRequested = false;
   bool _alreadyDropped = false;
   String? _myPhone;
 
-  // Map layer state
+  // Map state
   bool _routeDrawn = false;
-  bool _driverLayerReady = false;
+  final Set<Polyline> _polylines = {};
+  final Set<Marker> _markers = {};
 
   // Queued PASSENGER_DROPPED events that arrived before phone loaded
   String? _pendingDroppedPhone;
@@ -76,15 +82,20 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   // 4-digit boarding OTP — shown to rider, driver scans/reads it to confirm boarding
   late final String _boardingOtp;
 
-  /// Navigate to RideCompleteScreen, always using the rider's own
-  /// pickup → drop-off segment for both display and fare calculation.
-  /// [serverFare] is used only as a fallback if the fare-estimate API call fails.
-  Future<void> _navigateToComplete({double? serverFare, double? serverDist}) async {
+  /// Navigate to RideCompleteScreen, using the dynamically settled fare if available.
+  Future<void> _navigateToComplete(
+      {double? serverFare, double? serverDist}) async {
     if (!mounted) return;
     FareEstimate? estimate;
 
-    // Prefer a fresh estimate based on the rider's actual route segment.
-    if (widget.pickupLat != 0.0 && widget.destLat != 0.0) {
+    final resolvedFare = serverFare ?? _currentFare;
+    if (resolvedFare != null) {
+      estimate = FareEstimate(
+        perPassengerFare: resolvedFare,
+        distanceKm: serverDist ?? 0,
+        totalFare: resolvedFare,
+      );
+    } else if (widget.pickupLat != 0.0 && widget.destLat != 0.0) {
       estimate = await RideService.estimateFare(
         pickupLat: widget.pickupLat,
         pickupLng: widget.pickupLng,
@@ -93,15 +104,6 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
         passengers: 1,
       );
     }
-
-    // Fall back to server value if the API call failed.
-    estimate ??= serverFare != null
-        ? FareEstimate(
-            perPassengerFare: serverFare,
-            distanceKm: serverDist ?? 0,
-            totalFare: serverFare,
-          )
-        : null;
 
     if (!mounted) return;
     Navigator.pushReplacement(
@@ -123,6 +125,8 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
     // Always start as PENDING_ACCEPTANCE — the driver hasn't confirmed yet.
     // Status advances only when we receive websocket events.
     _rideStatus = 'PENDING_ACCEPTANCE';
+    _currentFare = widget.ride.fareShare;
+    _activeRiderCount = max(1, widget.ride.passengers.length);
     // Generate a 4-digit boarding OTP tied to this ride session
     _boardingOtp = (1000 + Random().nextInt(9000)).toString();
     _loadPhone();
@@ -199,12 +203,25 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       switch (event.type) {
         case 'PASSENGER_ADDED':
           // passengerPhone is the identifier — fall back to passengerEmail for legacy backends
-          final addedPhone = (event.data['passengerPhone']
-              ?? event.data['passengerEmail']) as String?;
+          final addedPhone = (event.data['passengerPhone'] ??
+              event.data['passengerEmail']) as String?;
           if (_myPhone == null) {
             _pendingPassengerAdded = true;
           } else if (addedPhone == null || addedPhone == _myPhone) {
             setState(() => _rideStatus = 'POOL_FORMING_CONFIRMED');
+          }
+          setState(() => _activeRiderCount = max(_activeRiderCount + 1, 2));
+          break;
+        case 'FARE_UPDATED':
+          final targetPhone = (event.data['passengerPhone'] ??
+              event.data['passengerEmail']) as String?;
+          final newFare = (event.data['fareAmount'] as num?)?.toDouble();
+          final count = (event.data['activePassengers'] as num?)?.toInt();
+          if (count != null) {
+            setState(() => _activeRiderCount = count);
+          }
+          if (_myPhone != null && targetPhone == _myPhone && newFare != null) {
+            setState(() => _currentFare = newFare);
           }
           break;
         case 'RIDE_STARTED':
@@ -227,8 +244,8 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
           }
           break;
         case 'PASSENGER_DROPPED':
-          final droppedPhone = (event.data['passengerPhone']
-              ?? event.data['passengerEmail']) as String?;
+          final droppedPhone = (event.data['passengerPhone'] ??
+              event.data['passengerEmail']) as String?;
           final fare = (event.data['fareAmount'] as num?)?.toDouble();
           final dist = (event.data['distanceKm'] as num?)?.toDouble();
           // null identifier = broadcast drop → navigate all riders
@@ -246,286 +263,162 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
           break;
         case 'RIDE_COMPLETED':
           if (_alreadyDropped) break;
-          final completedPhone = (event.data['passengerPhone']
-              ?? event.data['passengerEmail']) as String?;
+          final completedPhone = (event.data['passengerPhone'] ??
+              event.data['passengerEmail']) as String?;
           final completedFare = (event.data['fareAmount'] as num?)?.toDouble();
           final completedDist = (event.data['distanceKm'] as num?)?.toDouble();
-          if (completedPhone != null && _myPhone != null && completedPhone != _myPhone) break;
+          if (completedPhone != null &&
+              _myPhone != null &&
+              completedPhone != _myPhone) break;
           if (completedPhone != null && _myPhone == null) {
             _pendingRideCompleted = true;
             _pendingCompletedFare = completedFare;
             _pendingCompletedDist = completedDist;
             break;
           }
-          _navigateToComplete(serverFare: completedFare, serverDist: completedDist);
+          _navigateToComplete(
+              serverFare: completedFare, serverDist: completedDist);
           break;
       }
     });
   }
 
   void _updateDriverOnMap(double lat, double lng) {
+    if (!mounted) return;
+    _rebuildMarkers();
+
     if (_mapController == null) return;
-
-    if (_driverLayerReady) {
-      // Update existing GeoJSON source with new driver position
-      _mapController!.style.setStyleSourceProperty(
-        'driver-source',
-        'data',
-        jsonEncode(_driverGeoJson(lat, lng)),
-      );
-    } else {
-      _addDriverLayers(lat, lng);
-    }
-
-    // Fit camera to show driver + rider's destination together
     if (widget.destLat != 0.0) {
-      final allLats = [lat, widget.pickupLat, widget.destLat];
-      final allLngs = [lng, widget.pickupLng, widget.destLng];
-      final minLat = allLats.reduce(min);
-      final maxLat = allLats.reduce(max);
-      final minLng = allLngs.reduce(min);
-      final maxLng = allLngs.reduce(max);
-      _mapController!
-          .cameraForCoordinateBounds(
-        CoordinateBounds(
-          southwest: Point(coordinates: Position(minLng, minLat)),
-          northeast: Point(coordinates: Position(maxLng, maxLat)),
-          infiniteBounds: false,
-        ),
-        MbxEdgeInsets(top: 100, left: 60, bottom: 320, right: 60),
-        null, null, null, null,
-      )
-          .then((camera) {
-        _mapController?.flyTo(camera, MapAnimationOptions(duration: 600));
-      });
+      final allLats = [lat, widget.pickupLat, widget.destLat]
+          .where((v) => v != 0.0)
+          .toList();
+      final allLngs = [lng, widget.pickupLng, widget.destLng]
+          .where((v) => v != 0.0)
+          .toList();
+      final bounds = LatLngBounds(
+        southwest: LatLng(allLats.reduce(min), allLngs.reduce(min)),
+        northeast: LatLng(allLats.reduce(max), allLngs.reduce(max)),
+      );
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLngBounds(bounds, 60),
+      );
     } else {
-      _mapController!.flyTo(
-        CameraOptions(
-          center: Point(coordinates: Position(lng, lat)),
-          zoom: 15.0,
-        ),
-        MapAnimationOptions(duration: 500),
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(lat, lng), 15.0),
       );
     }
   }
 
-  Map<String, dynamic> _driverGeoJson(double lat, double lng) => {
-        'type': 'FeatureCollection',
-        'features': [
-          {
-            'type': 'Feature',
-            'geometry': {
-              'type': 'Point',
-              'coordinates': [lng, lat],
-            },
-            'properties': {},
-          }
-        ],
-      };
-
-  Future<void> _addDriverLayers(double lat, double lng) async {
-    if (_mapController == null) return;
-    try {
-      try { await _mapController!.style.removeStyleLayer('driver-halo-layer'); } catch (_) {}
-      try { await _mapController!.style.removeStyleLayer('driver-dot-layer'); } catch (_) {}
-      try { await _mapController!.style.removeStyleSource('driver-source'); } catch (_) {}
-
-      await _mapController!.style.addSource(GeoJsonSource(
-        id: 'driver-source',
-        data: jsonEncode(_driverGeoJson(lat, lng)),
+  void _rebuildMarkers() {
+    final next = <Marker>{};
+    if (widget.pickupLat != 0.0 && widget.pickupLng != 0.0) {
+      next.add(Marker(
+        markerId: const MarkerId('pickup'),
+        position: LatLng(widget.pickupLat, widget.pickupLng),
+        infoWindow: InfoWindow(title: widget.pickupName),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
       ));
-
-      // Outer semi-transparent halo
-      await _mapController!.style.addLayer(CircleLayer(
-        id: 'driver-halo-layer',
-        sourceId: 'driver-source',
-        circleRadius: 18.0,
-        circleColor: const Color(0xFF1DB954).value,
-        circleOpacity: 0.25,
-        circleStrokeWidth: 0.0,
-      ));
-
-      // Inner solid dot
-      await _mapController!.style.addLayer(CircleLayer(
-        id: 'driver-dot-layer',
-        sourceId: 'driver-source',
-        circleRadius: 10.0,
-        circleColor: const Color(0xFF1DB954).value,
-        circleOpacity: 1.0,
-        circleStrokeWidth: 2.5,
-        circleStrokeColor: Colors.white.value,
-      ));
-
-      _driverLayerReady = true;
-    } catch (_) {}
-  }
-
-  void _onMapCreated(MapboxMap controller) {
-    _mapController = controller;
-    _mapController?.location.updateSettings(
-      LocationComponentSettings(enabled: true, pulsingEnabled: true),
-    );
-  }
-
-  void _onStyleLoaded(StyleLoadedEventData _) {
-    // Reset layer flags — the style was (re)loaded
-    _routeDrawn = false;
-    _driverLayerReady = false;
-
-    if (mounted && widget.pickupLat != 0.0 && widget.destLat != 0.0) {
-      _drawRoutePolyline();
-      _addPickupDestPins();
     }
-    // Re-add driver marker if we already had a location before style reload
+    if (widget.destLat != 0.0 && widget.destLng != 0.0) {
+      next.add(Marker(
+        markerId: const MarkerId('destination'),
+        position: LatLng(widget.destLat, widget.destLng),
+        infoWindow: InfoWindow(title: widget.destName),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+      ));
+    }
     if (_driverLat != null && _driverLng != null) {
-      _addDriverLayers(_driverLat!, _driverLng!);
+      next.add(Marker(
+        markerId: const MarkerId('driver'),
+        position: LatLng(_driverLat!, _driverLng!),
+        infoWindow: const InfoWindow(title: 'Shared Auto'),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+      ));
+    }
+    if (mounted) {
+      setState(() {
+        _markers
+          ..clear()
+          ..addAll(next);
+      });
     }
   }
 
-  /// Adds static circle pins for the rider's pickup (green) and destination (red).
-  Future<void> _addPickupDestPins() async {
-    if (_mapController == null) return;
-    try {
-      try { await _mapController!.style.removeStyleLayer('pickup-pin-layer'); } catch (_) {}
-      try { await _mapController!.style.removeStyleLayer('dest-pin-layer'); } catch (_) {}
-      try { await _mapController!.style.removeStyleSource('pickup-dest-source'); } catch (_) {}
-
-      await _mapController!.style.addSource(GeoJsonSource(
-        id: 'pickup-dest-source',
-        data: jsonEncode({
-          'type': 'FeatureCollection',
-          'features': [
-            {
-              'type': 'Feature',
-              'geometry': {
-                'type': 'Point',
-                'coordinates': [widget.pickupLng, widget.pickupLat],
-              },
-              'properties': {'pinType': 'pickup'},
-            },
-            {
-              'type': 'Feature',
-              'geometry': {
-                'type': 'Point',
-                'coordinates': [widget.destLng, widget.destLat],
-              },
-              'properties': {'pinType': 'destination'},
-            },
-          ],
-        }),
-      ));
-
-      // Green pin — pickup
-      await _mapController!.style.addLayer(CircleLayer(
-        id: 'pickup-pin-layer',
-        sourceId: 'pickup-dest-source',
-        circleRadius: 9.0,
-        circleColor: const Color(0xFF1DB954).value,
-        circleStrokeWidth: 2.5,
-        circleStrokeColor: Colors.white.value,
-        circleOpacity: 1.0,
-        // Filter to only the pickup feature
-        filter: ['==', ['get', 'pinType'], 'pickup'],
-      ));
-
-      // Red pin — destination
-      await _mapController!.style.addLayer(CircleLayer(
-        id: 'dest-pin-layer',
-        sourceId: 'pickup-dest-source',
-        circleRadius: 9.0,
-        circleColor: const Color(0xFFE53935).value,
-        circleStrokeWidth: 2.5,
-        circleStrokeColor: Colors.white.value,
-        circleOpacity: 1.0,
-        filter: ['==', ['get', 'pinType'], 'destination'],
-      ));
-    } catch (_) {}
+  void _onMapCreated(GoogleMapController controller) {
+    _mapController = controller;
+    _rebuildMarkers();
+    if (widget.pickupLat != 0.0 && widget.destLat != 0.0) {
+      _drawRoutePolyline();
+    }
   }
 
   /// Called on RIDE_STARTED — ensures the route polyline is drawn.
   void _drawRoute() {
-    _routeDrawn = false; // force re-draw
-    if (_mapController != null && widget.pickupLat != 0.0 && widget.destLat != 0.0) {
+    _routeDrawn = false;
+    if (_mapController != null &&
+        widget.pickupLat != 0.0 &&
+        widget.destLat != 0.0) {
       _drawRoutePolyline();
     }
   }
 
-  /// Fetch turn-by-turn geometry from Mapbox Directions and render as a polyline.
+  /// Fetch turn-by-turn geometry from Google Directions API and render a polyline.
   Future<void> _drawRoutePolyline() async {
     if (_routeDrawn) return;
     _routeDrawn = true;
     try {
       final url = Uri.parse(
-        'https://api.mapbox.com/directions/v5/mapbox/driving/'
-        '${widget.pickupLng},${widget.pickupLat};'
-        '${widget.destLng},${widget.destLat}'
-        '?geometries=geojson&overview=full&access_token=${ApiConfig.mapboxToken}',
+        '${ApiConfig.googleDirectionsBase}'
+        '?origin=${widget.pickupLat},${widget.pickupLng}'
+        '&destination=${widget.destLat},${widget.destLng}'
+        '&mode=driving&key=${ApiConfig.googleMapsApiKey}',
       );
+      List<LatLng> points = [];
       final resp = await http.get(url);
-      if (resp.statusCode != 200) return;
-      final json = jsonDecode(resp.body) as Map<String, dynamic>;
-      final routes = json['routes'] as List?;
-      if (routes == null || routes.isEmpty) return;
-      final coords = (routes[0]['geometry']['coordinates'] as List)
-          .map((c) => Position((c[0] as num).toDouble(), (c[1] as num).toDouble()))
-          .toList();
+      if (resp.statusCode == 200) {
+        final json = jsonDecode(resp.body) as Map<String, dynamic>;
+        final routes = json['routes'] as List?;
+        if (routes != null && routes.isNotEmpty) {
+          final encoded =
+              routes[0]['overview_polyline']?['points'] as String? ?? '';
+          if (encoded.isNotEmpty) {
+            points = decodeGooglePolyline(encoded);
+          }
+        }
+      }
 
-      if (_mapController == null || !mounted) return;
+      if (points.isEmpty) {
+        points = [
+          LatLng(widget.pickupLat, widget.pickupLng),
+          LatLng(widget.destLat, widget.destLng),
+        ];
+      }
 
-      try { await _mapController!.style.removeStyleLayer('route-layer'); } catch (_) {}
-      try { await _mapController!.style.removeStyleSource('route-source'); } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _polylines
+          ..clear()
+          ..add(Polyline(
+            polylineId: const PolylineId('route'),
+            points: points,
+            color: IniatoColors.brandGreen,
+            width: 5,
+          ));
+      });
 
-      await _mapController!.style.addSource(GeoJsonSource(
-        id: 'route-source',
-        data: jsonEncode({
-          'type': 'FeatureCollection',
-          'features': [
-            {
-              'type': 'Feature',
-              'geometry': {
-                'type': 'LineString',
-                'coordinates': coords.map((p) => [p.lng, p.lat]).toList(),
-              },
-              'properties': {},
-            }
-          ],
-        }),
-      ));
-
-      await _mapController!.style.addLayer(LineLayer(
-        id: 'route-layer',
-        sourceId: 'route-source',
-        lineColor: const Color(0xFF1DB954).value,
-        lineWidth: 5.0,
-        lineJoin: LineJoin.ROUND,
-        lineCap: LineCap.ROUND,
-        lineOpacity: 0.85,
-      ));
-
-      // Fit camera to show full rider route
-      if (coords.isNotEmpty) {
-        final lngs = coords.map((p) => p.lng).toList();
-        final lats = coords.map((p) => p.lat).toList();
-        final minLng = lngs.reduce((a, b) => a < b ? a : b);
-        final maxLng = lngs.reduce((a, b) => a > b ? a : b);
-        final minLat = lats.reduce((a, b) => a < b ? a : b);
-        final maxLat = lats.reduce((a, b) => a > b ? a : b);
-        await _mapController!
-            .cameraForCoordinateBounds(
-          CoordinateBounds(
-            southwest: Point(coordinates: Position(minLng, minLat)),
-            northeast: Point(coordinates: Position(maxLng, maxLat)),
-            infiniteBounds: false,
-          ),
-          MbxEdgeInsets(top: 80, left: 40, bottom: 280, right: 40),
-          null, null, null, null,
-        )
-            .then((camera) {
-          _mapController?.flyTo(camera, MapAnimationOptions(duration: 800));
-        });
+      if (_mapController != null && points.isNotEmpty) {
+        final lats = points.map((p) => p.latitude).toList();
+        final lngs = points.map((p) => p.longitude).toList();
+        final bounds = LatLngBounds(
+          southwest: LatLng(lats.reduce(min), lngs.reduce(min)),
+          northeast: LatLng(lats.reduce(max), lngs.reduce(max)),
+        );
+        await _mapController!.animateCamera(
+          CameraUpdate.newLatLngBounds(bounds, 60),
+        );
       }
     } catch (_) {
-      _routeDrawn = false; // allow retry
+      _routeDrawn = false;
     }
   }
 
@@ -635,368 +528,366 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isPending = _rideStatus == 'PENDING_ACCEPTANCE';
     final isConfirmed = _rideStatus == 'POOL_FORMING_CONFIRMED';
     final isInProgress = _rideStatus == 'STARTED';
 
     return Scaffold(
-      backgroundColor: IniatoTheme.surface,
+      backgroundColor: IniatoColors.background,
       body: Stack(
         children: [
-          // ─── Map (native only) / Web fallback ───
-          if (kIsWeb)
-            _buildWebMapFallback()
-          else
-            MapWidget(
-              onMapCreated: _onMapCreated,
-              onStyleLoadedListener: _onStyleLoaded,
-            ),
-
-          // ─── Status Bar ───
+          // ─── Upper Map Area ───
           Positioned(
-            top: MediaQuery.of(context).padding.top + 12,
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.sizeOf(context).height * 0.54,
+            child: kIsWeb
+                ? const IniatoOrganicMapFallback(
+                    showUserMarker: false,
+                    showRouteLine: true,
+                    autoCount: 1,
+                  )
+                : GoogleMap(
+                    style: iniatoGoogleMapStyle,
+                    initialCameraPosition: CameraPosition(
+                      target: widget.pickupLat != 0.0
+                          ? LatLng(widget.pickupLat, widget.pickupLng)
+                          : const LatLng(12.3051, 76.6551),
+                      zoom: 14.0,
+                    ),
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    mapToolbarEnabled: false,
+                    markers: _markers,
+                    polylines: _polylines,
+                    onMapCreated: _onMapCreated,
+                  ),
+          ),
+
+          // ─── Top-Left Floating Official Logo ───
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 12,
             left: 16,
+            child: const IniatoLogo(height: 42, floatingCard: true),
+          ),
+
+          // ─── Top-Right Live / Status Pill ───
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 16,
             right: 16,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: isInProgress
-                    ? IniatoTheme.green
+                    ? IniatoColors.primaryGreen
                     : isConfirmed
-                        ? IniatoTheme.green.withValues(alpha: 0.9)
-                        : isPending
-                            ? IniatoTheme.yellowDark.withValues(alpha: 0.85)
-                            : IniatoTheme.yellowDark,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                        ? IniatoColors.brandGreen
+                        : IniatoColors.softOrange,
+                borderRadius: BorderRadius.circular(IniatoRadius.pill),
+                boxShadow: IniatoShadows.floating,
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     isInProgress
-                        ? Icons.directions_car
+                        ? Icons.electric_rickshaw_rounded
                         : isConfirmed
-                            ? Icons.check_circle
-                            : Icons.hourglass_top,
+                            ? Icons.check_circle_rounded
+                            : Icons.hourglass_top_rounded,
                     color: (isInProgress || isConfirmed)
                         ? Colors.white
-                        : IniatoTheme.greenDark,
-                    size: 22,
+                        : const Color(0xFFB4690E),
+                    size: 16,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isInProgress
-                          ? 'Ride in progress'
-                          : isConfirmed
-                              ? 'Driver confirmed! Waiting to start...'
-                              : 'Waiting for driver to accept...',
-                      style: TextStyle(
-                        color: (isInProgress || isConfirmed)
-                            ? Colors.white
-                            : IniatoTheme.greenDark,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                      ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _driverLat != null && isInProgress
+                        ? 'LIVE'
+                        : isInProgress
+                            ? 'On trip'
+                            : isConfirmed
+                                ? 'Confirmed'
+                                : 'Waiting...',
+                    style: IniatoTypography.caption.copyWith(
+                      color: (isInProgress || isConfirmed)
+                          ? Colors.white
+                          : const Color(0xFFB4690E),
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (_driverLat != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'LIVE',
-                        style: TextStyle(
-                          color: (isInProgress || isConfirmed)
-                              ? Colors.white
-                              : IniatoTheme.greenDark,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
           ),
 
-          // ─── Bottom Panel ───
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(24)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 16,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
+          // ─── Bottom Rounded Sheet (03-rides-and-driver.png middle) ───
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.62,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Route info
-                  Row(
-                    children: [
-                      Column(
-                        children: [
-                          const Icon(Icons.circle,
-                              size: 10, color: IniatoTheme.green),
-                          Container(
-                            width: 2,
-                            height: 20,
-                            color: IniatoTheme.green.withValues(alpha: 0.3),
-                          ),
-                          const Icon(Icons.location_on,
-                              size: 14, color: IniatoTheme.error),
-                        ],
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.pickupName,
-                                style: IniatoTheme.body
-                                    .copyWith(fontWeight: FontWeight.w600),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 12),
-                            Text(widget.destName,
-                                style: IniatoTheme.body
-                                    .copyWith(fontWeight: FontWeight.w600),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                          ],
-                        ),
-                      ),
-                    ],
+              child: SingleChildScrollView(
+                child: IniatoBottomSheet(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    12,
+                    20,
+                    MediaQuery.paddingOf(context).bottom + 20,
                   ),
-                  const SizedBox(height: 16),
-                  const Divider(),
-                  const SizedBox(height: 12),
-
-                  // Driver info
-                  Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor:
-                            IniatoTheme.green.withValues(alpha: 0.1),
-                        child: const Icon(Icons.person,
-                            color: IniatoTheme.green),
+                      Text(
+                        isInProgress
+                            ? 'Ride in progress'
+                            : isConfirmed
+                                ? 'Driver confirmed'
+                                : 'Waiting for driver',
+                        style: IniatoTypography.screenHeading,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.ride.driverPhone ?? 'Driver',
-                              style: IniatoTheme.body
-                                  .copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            Text(
-                              '${widget.ride.passengers.length} riders sharing',
-                              style: IniatoTheme.caption,
-                            ),
-                          ],
-                        ),
-                      ),
+                      const SizedBox(height: 14),
+
+                      // Mint destination summary pill
                       Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
-                          color: IniatoTheme.green.withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
+                          color: IniatoColors.lightMint,
+                          borderRadius:
+                              BorderRadius.circular(IniatoRadius.button),
                         ),
-                        child: IconButton(
-                          icon: const Icon(Icons.phone,
-                              color: IniatoTheme.green),
-                          onPressed: () {},
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // ─── Boarding OTP (shown until ride starts) ───
-                  if (!isInProgress)
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 14, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: IniatoTheme.yellowDark.withValues(alpha: 0.12),
-                        borderRadius:
-                            BorderRadius.circular(IniatoTheme.radiusMd),
-                        border: Border.all(
-                            color:
-                                IniatoTheme.yellowDark.withValues(alpha: 0.4)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.pin,
-                              color: IniatoTheme.yellowDark, size: 22),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Boarding OTP',
-                                  style: IniatoTheme.caption.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: IniatoTheme.greenDark),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Share this with your driver to confirm boarding',
-                                  style: IniatoTheme.caption
-                                      .copyWith(fontSize: 11),
-                                ),
-                              ],
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_rounded,
+                              color: IniatoColors.brandOrange,
+                              size: 22,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _boardingOtp,
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.bold,
-                              color: IniatoTheme.greenDark,
-                              letterSpacing: 6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                  // ─── Actions ───
-                  Row(
-                    children: [
-                      Expanded(
-                        child: isInProgress
-                            ? IniatoButton(
-                                label: _dropOffRequested
-                                    ? 'Drop-off Requested ✓'
-                                    : 'Request Drop-off',
-                                onPressed: _dropOffRequested
-                                    ? null
-                                    : () => _requestDropOff(),
-                                isLoading: _isRequestingDropOff,
-                                icon: Icons.arrow_downward,
-                              )
-                            : IniatoButton(
-                                label: 'Leave Ride',
-                                onPressed: _cancelRide,
-                                isLoading: _isCancelling,
-                                outlined: true,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: RichText(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                text: TextSpan(
+                                  text: 'To ',
+                                  style: IniatoTypography.body.copyWith(
+                                    color: IniatoColors.textSecondary,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: widget.destName,
+                                      style: IniatoTypography.cardHeading,
+                                    ),
+                                  ],
+                                ),
                               ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 12),
+
+                      const SizedBox(height: 16),
+
+                      // Driver row & call button
+                      IniatoDriverCard(
+                        driverName:
+                            widget.ride.driverPhone ?? 'Shared Auto Driver',
+                        vehicleNumber: widget.ride.pickupLocation.isNotEmpty &&
+                                !isInProgress
+                            ? null
+                            : null,
+                        onCallTap: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                widget.ride.driverPhone != null
+                                    ? 'Driver contact: ${widget.ride.driverPhone}'
+                                    : 'Driver contact unavailable',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Co-riders & vehicle info pill
                       Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         decoration: BoxDecoration(
-                          color: IniatoTheme.error.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(14),
+                          color: IniatoColors.lightMint,
+                          borderRadius:
+                              BorderRadius.circular(IniatoRadius.button),
                         ),
-                        child: IconButton(
-                          icon:
-                              const Icon(Icons.sos, color: IniatoTheme.error),
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Emergency SOS triggered')),
-                            );
-                          },
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.electric_rickshaw_outlined,
+                              color: IniatoColors.primaryGreen,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '${widget.pickupName} → ${widget.destName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: IniatoTypography.body.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius:
+                                    BorderRadius.circular(IniatoRadius.pill),
+                              ),
+                              child: Text(
+                                '$_activeRiderCount ${_activeRiderCount == 1 ? 'rider' : 'riders'}',
+                                style: IniatoTypography.caption.copyWith(
+                                  color: IniatoColors.primaryGreen,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
+                      ),
+
+                      if (_currentFare != null) ...[
+                        const SizedBox(height: 12),
+                        IniatoFareCard(
+                          label: 'Your fare',
+                          amountText: '₹${_currentFare!.toStringAsFixed(0)}',
+                        ),
+                      ],
+
+                      // Boarding OTP until ride starts
+                      if (!isInProgress) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: IniatoColors.softOrange,
+                            borderRadius:
+                                BorderRadius.circular(IniatoRadius.button),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.pin_outlined,
+                                color: IniatoColors.brandOrange,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Boarding OTP',
+                                      style: IniatoTypography.cardHeading,
+                                    ),
+                                    Text(
+                                      'Share with driver at pickup',
+                                      style: IniatoTypography.caption,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                _boardingOtp,
+                                style: IniatoTypography.sectionHeading.copyWith(
+                                  color: IniatoColors.primaryGreen,
+                                  letterSpacing: 4,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 16),
+
+                      // Primary CTA + SOS
+                      Row(
+                        children: [
+                          Expanded(
+                            child: isInProgress
+                                ? IniatoButton(
+                                    label: _dropOffRequested
+                                        ? 'Drop-off requested ✓'
+                                        : 'Request drop-off',
+                                    onPressed: _dropOffRequested
+                                        ? null
+                                        : () => _requestDropOff(),
+                                    isLoading: _isRequestingDropOff,
+                                    height: 54,
+                                  )
+                                : IniatoButton(
+                                    label: 'Leave ride',
+                                    onPressed: _cancelRide,
+                                    isLoading: _isCancelling,
+                                    outlined: true,
+                                    height: 52,
+                                  ),
+                          ),
+                          const SizedBox(width: 12),
+                          InkWell(
+                            onTap: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Emergency SOS triggered'),
+                                ),
+                              );
+                            },
+                            borderRadius:
+                                BorderRadius.circular(IniatoRadius.button),
+                            child: Container(
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: IniatoColors.softError,
+                                borderRadius:
+                                    BorderRadius.circular(IniatoRadius.button),
+                              ),
+                              child: const Icon(
+                                Icons.sos_rounded,
+                                color: IniatoColors.error,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// Web fallback: a full-screen green gradient background with a
-  /// pulsing driver-location card instead of a map.
-  Widget _buildWebMapFallback() {
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            IniatoTheme.green.withValues(alpha: 0.08),
-            IniatoTheme.green.withValues(alpha: 0.03),
-          ],
-        ),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Animated driver pin
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.95, end: 1.05),
-              duration: const Duration(seconds: 1),
-              builder: (_, scale, child) =>
-                  Transform.scale(scale: scale, child: child),
-              child: Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: IniatoTheme.green.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.directions_car,
-                    color: IniatoTheme.green, size: 40),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _driverLat != null
-                  ? 'Driver nearby\n${_driverLat!.toStringAsFixed(4)}, ${_driverLng!.toStringAsFixed(4)}'
-                  : 'Locating driver...',
-              textAlign: TextAlign.center,
-              style: IniatoTheme.caption.copyWith(
-                fontSize: 13,
-                color: IniatoTheme.textSecondary,
-              ),
-            ),
-            if (_driverLat == null) ...[
-              const SizedBox(height: 12),
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: IniatoTheme.green),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

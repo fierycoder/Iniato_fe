@@ -1,30 +1,90 @@
-// // This is a basic Flutter widget test.
-// //
-// // To perform an interaction with a widget in your test, use the WidgetTester
-// // utility in the flutter_test package. For example, you can send tap and scroll
-// // gestures. You can also use WidgetTester to find child widgets in the widget
-// // tree, read text, and verify that the values of widget properties are correct.
-//
-// import 'package:flutter/material.dart';
-// import 'package:flutter_test/flutter_test.dart';
-//
-// import 'package:iniato_fe/main.dart';
-//
-// void main() {
-//   testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-//     // Build our app and trigger a frame.
-//     await tester.pumpWidget(const MyApp());
-//
-//     // Verify that our counter starts at 0.
-//     expect(find.text('0'), findsOneWidget);
-//     expect(find.text('1'), findsNothing);
-//
-//     // Tap the '+' icon and trigger a frame.
-//     await tester.tap(find.byIcon(Icons.add));
-//     await tester.pump();
-//
-//     // Verify that our counter has incremented.
-//     expect(find.text('0'), findsNothing);
-//     expect(find.text('1'), findsOneWidget);
-//   });
-// }
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iniato_fe/config/theme.dart';
+import 'package:iniato_fe/screens/login_screen.dart';
+import 'package:iniato_fe/widgets/iniato_button.dart';
+import 'package:iniato_fe/widgets/iniato_components.dart';
+
+void main() {
+  testWidgets('IniatoButton renders label and handles tap', (tester) async {
+    var tapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: IniatoTheme.themeData,
+        home: Scaffold(
+          body: Center(
+            child: IniatoButton(
+              label: 'Send OTP',
+              trailingIcon: Icons.arrow_forward_rounded,
+              onPressed: () => tapped = true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Send OTP'), findsOneWidget);
+    await tester.tap(find.text('Send OTP'));
+    await tester.pumpAndSettle();
+    expect(tapped, isTrue);
+  });
+
+  testWidgets('IniatoSeatIndicator shows remaining seats text and icons',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: IniatoTheme.themeData,
+        home: const Scaffold(
+          body: IniatoSeatIndicator(availableSeats: 2, totalSeats: 4),
+        ),
+      ),
+    );
+
+    expect(find.text('2 seats left'), findsOneWidget);
+    expect(find.byIcon(Icons.person_rounded), findsNWidgets(2));
+    expect(find.byIcon(Icons.person_outline_rounded), findsNWidgets(2));
+  });
+
+  testWidgets(
+      'IniatoLocationInput renders pickup, destination and submit arrow',
+      (tester) async {
+    var submitted = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: IniatoTheme.themeData,
+        home: Scaffold(
+          body: IniatoLocationInput(
+            pickupLabel: 'Current location',
+            onPickupTap: () {},
+            onDestinationTap: () {},
+            onSubmitTap: () => submitted = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Current location'), findsOneWidget);
+    expect(find.text('Enter destination'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
+    expect(submitted, isTrue);
+  });
+
+  testWidgets('LoginScreen renders without overflow on small phone viewport',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: IniatoTheme.themeData,
+        home: const LoginScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome to Iniato'), findsOneWidget);
+    expect(find.text('Send OTP'), findsOneWidget);
+    expect(find.text('+91'), findsOneWidget);
+  });
+}

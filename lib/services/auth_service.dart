@@ -77,6 +77,20 @@ class AuthService {
       },
       auth: false,
     );
+    if (response.statusCode == 200 && response.body.isNotEmpty) {
+      try {
+        final data = jsonDecode(response.body);
+        if (data is Map<String, dynamic> && data.containsKey('token')) {
+          await ApiService.saveToken(data['token']);
+          if (data['refreshToken'] != null &&
+              data['refreshToken'].toString().isNotEmpty) {
+            await ApiService.saveRefreshToken(data['refreshToken'].toString());
+          }
+          await ApiService.savePhone(phone);
+        }
+      } catch (_) {}
+      return true;
+    }
     return response.statusCode == 200;
   }
 

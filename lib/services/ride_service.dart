@@ -54,10 +54,21 @@ class RideService {
 
   /// Get all rides the authenticated passenger is part of.
   static Future<List<Ride>> getMyRides() async {
-    final response = await ApiService.get(ApiConfig.myRides);
-    if (response.statusCode == 200) {
-      final List data = jsonDecode(response.body);
-      return data.map((r) => Ride.fromJson(r)).toList();
+    try {
+      final response = await ApiService.get(ApiConfig.myRides);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is List) {
+          return decoded
+              .map((r) => Ride.fromJson(Map<String, dynamic>.from(r)))
+              .toList();
+        }
+      }
+    } catch (e) {
+      assert(() {
+        print('Error in getMyRides: $e');
+        return true;
+      }());
     }
     return [];
   }

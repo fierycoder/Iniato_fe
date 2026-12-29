@@ -1,16 +1,21 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as gl;
-import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
-import '../config/theme.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../config/design_system.dart';
+import '../config/map_style.dart';
 import '../models/ride.dart';
-import '../services/location_service.dart';
-import '../services/ride_service.dart';
 import '../models/route_model.dart';
+import '../services/location_service.dart';
+import '../services/places_storage.dart';
+import '../services/ride_service.dart';
+import '../widgets/iniato_components.dart';
 import 'active_ride_screen.dart';
+import 'route_match_screen.dart';
 import 'search_screen.dart';
 
-/// Enhanced home screen with map, search bar, and nearby routes.
+/// Passenger Home Screen — Concept C map-first layout with organic bottom sheet.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -19,26 +24,45 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  MapboxMap? _mapController;
+  GoogleMapController? _mapController;
   final LocationService _locationService = LocationService();
-  PointAnnotationManager? _annotationManager;
   List<RouteModel> _nearbyRoutes = [];
-  bool _isLoadingRoutes = false;
+  List<SavedPlace> _recentPlaces = [];
+  SavedPlace? _homePlace;
+  SavedPlace? _workPlace;
+  SavedPlace? _savedPlace;
   gl.Position? _currentPosition;
-  // Active ride resume
   Ride? _activeRide;
+  bool _hasCentered = false;
 
   @override
   void initState() {
     super.initState();
     _initLocation();
     _checkActiveRide();
+    _loadLocalPlaces();
+  }
+
+  Future<void> _loadLocalPlaces() async {
+    final recent = await PlacesStorage.getRecentPlaces();
+    final home = await PlacesStorage.getSavedPlace('home');
+    final work = await PlacesStorage.getSavedPlace('work');
+    final saved = await PlacesStorage.getSavedPlace('saved');
+    if (mounted) {
+      setState(() {
+        _recentPlaces = recent;
+        _homePlace = home;
+        _workPlace = work;
+        _savedPlace = saved;
+      });
+    }
   }
 
   Future<void> _initLocation() async {
     final position = await _locationService.getCurrentPosition();
     if (position != null && mounted) {
       setState(() => _currentPosition = position);
+      _centerOnUser();
       _loadNearbyRoutes(position.latitude, position.longitude);
     }
     _locationService.startTracking(
@@ -48,7 +72,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Checks if the rider has an in-progress ride and stores it for the banner.
   Future<void> _checkActiveRide() async {
     try {
       final rides = await RideService.getMyRides();
@@ -60,38 +83,83 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadNearbyRoutes(double lat, double lng) async {
-    setState(() => _isLoadingRoutes = true);
     try {
       final routes = await RideService.getNearbyRoutes(lat, lng);
       if (mounted) setState(() => _nearbyRoutes = routes);
     } catch (_) {}
-    if (mounted) setState(() => _isLoadingRoutes = false);
   }
 
-  void _onMapCreated(MapboxMap controller) {
+  void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
-    _mapController?.location.updateSettings(
-      LocationComponentSettings(
-        enabled: true,
-        pulsingEnabled: true,
-      ),
-    );
+    if (_currentPosition != null && !_hasCentered) {
+      _centerOnUser();
+    }
   }
 
   void _centerOnUser() {
     if (_currentPosition != null && _mapController != null) {
-      _mapController!.flyTo(
-        CameraOptions(
-          center: Point(
-            coordinates: Position(
-              _currentPosition!.longitude,
-              _currentPosition!.latitude,
-            ),
-          ),
-          zoom: 15.0,
+      _hasCentered = true;
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLngZoom(
+          LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+          15.0,
         ),
-        MapAnimationOptions(duration: 1000),
       );
+    }
+  }
+
+  Future<void> _openSearch({String? initialQuery, String? saveAsSlot}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SearchScreen(
+          currentLat: _currentPosition?.latitude,
+          currentLng: _currentPosition?.longitude,
+          initialDestQuery: initialQuery,
+          saveAsSlot: saveAsSlot,
+        ),
+      ),
+    );
+    _loadLocalPlaces();
+  }
+
+  void _handleSavedPlaceTap(String slot, SavedPlace? place) {
+    if (place != null && place.lat != 0.0 && _currentPosition != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RouteMatchScreen(
+            pickupLat: _currentPosition!.latitude,
+            pickupLng: _currentPosition!.longitude,
+            destLat: place.lat,
+            destLng: place.lng,
+            pickupName: 'Current location',
+            destName: place.name,
+          ),
+        ),
+      );
+    } else {
+      _openSearch(saveAsSlot: slot);
+    }
+  }
+
+  void _handleRecentTap(SavedPlace place) {
+    if (place.lat != 0.0 && place.lng != 0.0 && _currentPosition != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RouteMatchScreen(
+            pickupLat: _currentPosition!.latitude,
+            pickupLng: _currentPosition!.longitude,
+            destLat: place.lat,
+            destLng: place.lng,
+            pickupName: 'Current location',
+            destName: place.name,
+          ),
+        ),
+      );
+    } else {
+      _openSearch(initialQuery: place.name);
     }
   }
 
@@ -103,78 +171,58 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final topPad = MediaQuery.paddingOf(context).top;
+
     return Scaffold(
+      backgroundColor: IniatoColors.background,
       body: Stack(
         children: [
-          // ─── Full-screen Map ───
-          MapWidget(
-            onMapCreated: _onMapCreated,
-          ),
-
-          // ─── "Where to?" Search Bar ───
+          // ─── Map Layer (top 50% visible above initial sheet) ───
           Positioned(
-            top: MediaQuery.of(context).padding.top + 12,
-            left: 16,
-            right: 16,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SearchScreen(
-                      currentLat: _currentPosition?.latitude,
-                      currentLng: _currentPosition?.longitude,
+            top: 0,
+            left: 0,
+            right: 0,
+            height: screenHeight * 0.56,
+            child: kIsWeb
+                ? IniatoOrganicMapFallback(
+                    showUserMarker: true,
+                    autoCount: _nearbyRoutes.isEmpty
+                        ? 3
+                        : _nearbyRoutes.length.clamp(1, 3),
+                  )
+                : GoogleMap(
+                    style: iniatoGoogleMapStyle,
+                    initialCameraPosition: CameraPosition(
+                      target: _currentPosition != null
+                          ? LatLng(
+                              _currentPosition!.latitude,
+                              _currentPosition!.longitude,
+                            )
+                          : const LatLng(12.3051, 76.6551),
+                      zoom: 14.5,
                     ),
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    mapToolbarEnabled: false,
+                    onMapCreated: _onMapCreated,
                   ),
-                );
-              },
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(IniatoTheme.radiusLg),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.search, color: IniatoTheme.green, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Where are you going?',
-                        style: TextStyle(
-                          color: IniatoTheme.textSecondary,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 24,
-                      color: Colors.grey.withValues(alpha: 0.3),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(Icons.schedule,
-                        color: IniatoTheme.textSecondary, size: 20),
-                  ],
-                ),
-              ),
-            ),
           ),
 
-          // ─── Active Ride Resume Banner ───
+          // ─── Floating Official Logo (Top-Left) ───
+          Positioned(
+            top: topPad + 12,
+            left: 16,
+            child: const IniatoLogo(height: 44, floatingCard: true),
+          ),
+
+          // ─── Active Ride Resume Pill ───
           if (_activeRide != null)
             Positioned(
-              top: MediaQuery.of(context).padding.top + 80,
-              left: 16,
+              top: topPad + 14,
               right: 16,
+              left: 112,
               child: GestureDetector(
                 onTap: () {
                   Navigator.push(
@@ -193,55 +241,38 @@ class _HomeScreenState extends State<HomeScreen> {
                   ).then((_) => _checkActiveRide());
                 },
                 child: Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: IniatoTheme.green,
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: IniatoTheme.green.withValues(alpha: 0.35),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    color: IniatoColors.primaryGreen,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: IniatoShadows.floating,
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.directions_car, color: Colors.white, size: 22),
-                      const SizedBox(width: 12),
+                      const Icon(
+                        Icons.electric_rickshaw_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Ride in progress',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14)),
-                            Text(
-                              _activeRide!.passengerPickup.isNotEmpty
-                                  ? '${_activeRide!.passengerPickup} → ${_activeRide!.passengerDest}'
-                                  : 'Tap to resume',
-                              style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                  fontSize: 12),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
+                        child: Text(
+                          'Ride in progress • Tap to open',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: IniatoTypography.caption.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Text('Resume',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12)),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white,
+                        size: 18,
                       ),
                     ],
                   ),
@@ -249,78 +280,176 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-          // ─── My Location Button ───
+          // ─── Recenter Button ───
           Positioned(
             right: 16,
-            bottom: 100,
-            child: FloatingActionButton.small(
-              heroTag: 'location',
-              backgroundColor: Colors.white,
-              onPressed: _centerOnUser,
-              child: const Icon(Icons.my_location, color: IniatoTheme.green),
-            ),
+            bottom: screenHeight * 0.48 + 16,
+            child: IniatoMapRecenterButton(onPressed: _centerOnUser),
           ),
 
-          // ─── Bottom Sheet: Nearby Routes / Recent ───
+          // ─── Draggable White Organic Bottom Sheet ───
           DraggableScrollableSheet(
-            initialChildSize: 0.12,
-            minChildSize: 0.12,
-            maxChildSize: 0.45,
+            initialChildSize: 0.52,
+            minChildSize: 0.44,
+            maxChildSize: 0.80,
             builder: (context, scrollController) {
               return Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 16,
-                      offset: const Offset(0, -4),
-                    ),
-                  ],
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(IniatoRadius.sheet),
+                  ),
+                  boxShadow: IniatoShadows.sheet,
                 ),
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                   children: [
-                    // Drag handle
                     Center(
                       child: Container(
-                        width: 40, height: 4,
+                        width: 38,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
+                          color: IniatoColors.border,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
 
-                    // Quick actions
-                    Row(
-                      children: [
-                        _buildQuickAction(Icons.home_outlined, 'Home', () {}),
-                        const SizedBox(width: 12),
-                        _buildQuickAction(Icons.work_outline, 'Work', () {}),
-                        const SizedBox(width: 12),
-                        _buildQuickAction(Icons.star_outline, 'Saved', () {}),
-                      ],
+                    const Text(
+                      'Where are you going?',
+                      style: IniatoTypography.screenHeading,
                     ),
                     const SizedBox(height: 16),
 
-                    // Nearby routes
-                    if (_isLoadingRoutes)
-                      const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-                    else if (_nearbyRoutes.isNotEmpty) ...[
-                      Text('Nearby Auto Routes', style: IniatoTheme.subheading.copyWith(fontSize: 15)),
-                      const SizedBox(height: 8),
-                      ..._nearbyRoutes.map(_buildRouteItem),
-                    ] else ...[
+                    // Mint search panel with green/orange route nodes
+                    IniatoLocationInput(
+                      pickupLabel: 'Current location',
+                      destinationHint: 'Enter destination',
+                      onPickupTap: () => _openSearch(),
+                      onDestinationTap: () => _openSearch(),
+                      onSubmitTap: () => _openSearch(),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // Quick Actions: Home, Work, Saved
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QuickActionChip(
+                            icon: Icons.home_outlined,
+                            label: 'Home',
+                            isSaved: _homePlace != null,
+                            onTap: () =>
+                                _handleSavedPlaceTap('home', _homePlace),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _QuickActionChip(
+                            icon: Icons.work_outline_rounded,
+                            label: 'Work',
+                            isSaved: _workPlace != null,
+                            onTap: () =>
+                                _handleSavedPlaceTap('work', _workPlace),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _QuickActionChip(
+                            icon: Icons.bookmark_border_rounded,
+                            label: 'Saved',
+                            isSaved: _savedPlace != null,
+                            onTap: () =>
+                                _handleSavedPlaceTap('saved', _savedPlace),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Recent Destinations
+                    const Text(
+                      'Recent destinations',
+                      style: IniatoTypography.sectionHeading,
+                    ),
+                    const SizedBox(height: 8),
+
+                    if (_recentPlaces.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Text('Search for a destination to find shared rides',
-                            style: IniatoTheme.caption, textAlign: TextAlign.center),
-                      ),
-                    ],
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: const BoxDecoration(
+                                color: IniatoColors.softOrange,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.history_rounded,
+                                color: IniatoColors.brandOrange,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Text(
+                                'Search a destination to see your recent trips here.',
+                                style: IniatoTypography.secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...List.generate(_recentPlaces.length, (i) {
+                        final place = _recentPlaces[i];
+                        return Column(
+                          children: [
+                            InkWell(
+                              onTap: () => _handleRecentTap(place),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                  horizontal: 4,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.history_rounded,
+                                      color: IniatoColors.brandOrange,
+                                      size: 22,
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Text(
+                                        place.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: IniatoTypography.body,
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: IniatoColors.textSecondary,
+                                      size: 20,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (i < _recentPlaces.length - 1)
+                              const Divider(
+                                  height: 1, color: IniatoColors.border),
+                          ],
+                        );
+                      }),
                   ],
                 ),
               );
@@ -330,85 +459,58 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
 
-  Widget _buildQuickAction(IconData icon, String label, VoidCallback onTap) {
-    return Expanded(
-      child: GestureDetector(
+class _QuickActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isSaved;
+  final VoidCallback onTap;
+
+  const _QuickActionChip({
+    required this.icon,
+    required this.label,
+    required this.isSaved,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isSaved ? IniatoColors.lightMint : Colors.white,
+      borderRadius: BorderRadius.circular(IniatoRadius.button),
+      child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(IniatoRadius.button),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: IniatoTheme.green.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(IniatoRadius.button),
+            border: Border.all(
+              color: isSaved ? IniatoColors.primaryGreen : IniatoColors.border,
+              width: 1.3,
+            ),
           ),
-          child: Column(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: IniatoTheme.green, size: 22),
-              const SizedBox(height: 4),
-              Text(label, style: IniatoTheme.caption.copyWith(fontSize: 12)),
+              Icon(icon, size: 18, color: IniatoColors.primaryGreen),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: IniatoTypography.secondary.copyWith(
+                    color: IniatoColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildRouteItem(RouteModel route) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: IniatoTheme.green.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.local_taxi,
-              color: IniatoTheme.green,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Route #${route.routeId}',
-                  style: IniatoTheme.body.copyWith(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  '${route.availableSeats} seats available',
-                  style: IniatoTheme.caption,
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: IniatoTheme.green.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              route.status,
-              style: TextStyle(
-                color: IniatoTheme.green,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

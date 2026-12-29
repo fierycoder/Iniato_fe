@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
-import '../config/theme.dart';
-import '../models/ride.dart';
+import '../config/design_system.dart';
 import '../models/fare_estimate.dart';
+import '../models/ride.dart';
 import '../services/ride_service.dart';
-import '../widgets/iniato_button.dart';
 import '../widgets/fare_breakdown.dart';
+import '../widgets/iniato_button.dart';
+import '../widgets/iniato_components.dart';
+import '../widgets/iniato_illustrations.dart';
 import 'main_nav_screen.dart';
 
-/// Post-ride summary screen with fare, rating, and completion.
+/// Post-ride arrival & rating screen — Concept C.
 class RideCompleteScreen extends StatefulWidget {
   final Ride ride;
   final FareEstimate? fareEstimate;
-  /// The rider's own pickup name (may differ from the full route's origin).
   final String? riderPickup;
-  /// The rider's own drop-off name (may differ from the full route's destination).
   final String? riderDest;
 
   const RideCompleteScreen({
@@ -28,13 +28,29 @@ class RideCompleteScreen extends StatefulWidget {
   State<RideCompleteScreen> createState() => _RideCompleteScreenState();
 }
 
-class _RideCompleteScreenState extends State<RideCompleteScreen> {
+class _RideCompleteScreenState extends State<RideCompleteScreen>
+    with SingleTickerProviderStateMixin {
   int _rating = 0;
   bool _isSubmitting = false;
+  late AnimationController _checkController;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _checkController.dispose();
+    super.dispose();
+  }
 
   Future<void> _submitAndExit() async {
     setState(() => _isSubmitting = true);
-    // Submit rating if the user selected one
     if (_rating > 0) {
       await RideService.rateDriver(widget.ride.rideId, _rating);
     }
@@ -48,89 +64,89 @@ class _RideCompleteScreenState extends State<RideCompleteScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pickup = widget.riderPickup?.isNotEmpty == true
+        ? widget.riderPickup!
+        : widget.ride.pickupLocation;
+    final dest = widget.riderDest?.isNotEmpty == true
+        ? widget.riderDest!
+        : widget.ride.destination;
+
     return Scaffold(
-      backgroundColor: IniatoTheme.surface,
+      backgroundColor: Colors.white,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
-              // ─── Success Icon ───
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: IniatoTheme.success.withOpacity(0.1),
-                  shape: BoxShape.circle,
+              // Animated success badge + auto illustration
+              ScaleTransition(
+                scale: CurvedAnimation(
+                  parent: _checkController,
+                  curve: Curves.easeOutBack,
                 ),
-                child: const Icon(
-                  Icons.check_circle,
-                  color: IniatoTheme.success,
-                  size: 48,
+                child: Container(
+                  width: 92,
+                  height: 92,
+                  decoration: const BoxDecoration(
+                    color: IniatoColors.softMint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.check_circle_rounded,
+                    color: IniatoColors.success,
+                    size: 54,
+                  ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              const AutoRickshawIllustration(size: 74),
+              const SizedBox(height: 14),
               const Text(
-                'Ride Completed!',
-                style: IniatoTheme.heading,
+                "You've arrived!",
+                style: IniatoTypography.displayHeading,
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Thanks for riding with Iniato',
-                style: IniatoTheme.caption.copyWith(fontSize: 14),
+              const SizedBox(height: 6),
+              const Text(
+                'Thanks for riding shared with Iniato',
+                style: IniatoTypography.secondary,
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
 
-              // ─── Route Summary ───
+              // Route Summary
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(IniatoTheme.radiusMd),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  color: IniatoColors.lightMint,
+                  borderRadius: BorderRadius.circular(IniatoRadius.card),
                 ),
                 child: Row(
                   children: [
-                    Column(
-                      children: [
-                        const Icon(Icons.circle,
-                            size: 10, color: IniatoTheme.green),
-                        Container(
-                          width: 2,
-                          height: 24,
-                          color: IniatoTheme.green.withOpacity(0.3),
-                        ),
-                        const Icon(Icons.location_on,
-                            size: 14, color: IniatoTheme.error),
-                      ],
-                    ),
+                    const IniatoRouteIndicator(lineHeight: 24, nodeSize: 13),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                              widget.riderPickup?.isNotEmpty == true
-                                  ? widget.riderPickup!
-                                  : widget.ride.pickupLocation,
-                              style: IniatoTheme.body
-                                  .copyWith(fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 16),
+                            pickup,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: IniatoTypography.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
                           Text(
-                              widget.riderDest?.isNotEmpty == true
-                                  ? widget.riderDest!
-                                  : widget.ride.destination,
-                              style: IniatoTheme.body
-                                  .copyWith(fontWeight: FontWeight.w600)),
+                            dest,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: IniatoTypography.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -139,75 +155,109 @@ class _RideCompleteScreenState extends State<RideCompleteScreen> {
               ),
               const SizedBox(height: 16),
 
-              // ─── Fare ───
-              if (widget.fareEstimate != null)
+              // Fare Breakdown + Payment Status
+              if (widget.fareEstimate != null) ...[
                 FareBreakdownWidget(
                   fare: widget.fareEstimate!,
-                  passengers: widget.ride.passengers.length,
+                  passengers: widget.ride.passengers.isEmpty
+                      ? 1
+                      : widget.ride.passengers.length,
                 ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: IniatoColors.softOrange,
+                    borderRadius: BorderRadius.circular(IniatoRadius.sm),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.payments_outlined,
+                        color: IniatoColors.brandOrange,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Pay driver directly in cash / UPI',
+                        style: IniatoTypography.caption.copyWith(
+                          color: const Color(0xFFB4690E),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
-              // ─── Rate Driver ───
+              const SizedBox(height: 20),
+
+              // Rate Driver Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(IniatoTheme.radiusMd),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(IniatoRadius.card),
+                  border: Border.all(color: IniatoColors.border),
+                  boxShadow: IniatoShadows.card,
                 ),
                 child: Column(
                   children: [
-                    Text('Rate your driver',
-                        style: IniatoTheme.subheading.copyWith(fontSize: 16)),
+                    const Text(
+                      'Rate your driver',
+                      style: IniatoTypography.sectionHeading,
+                    ),
                     const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: List.generate(5, (index) {
+                        final filled = index < _rating;
                         return GestureDetector(
                           onTap: () => setState(() => _rating = index + 1),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
                             child: Icon(
-                              index < _rating
-                                  ? Icons.star
-                                  : Icons.star_border,
-                              size: 36,
-                              color: index < _rating
-                                  ? IniatoTheme.yellowDark
-                                  : Colors.grey.shade300,
+                              filled
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              size: 38,
+                              color: filled
+                                  ? IniatoColors.brandOrange
+                                  : IniatoColors.border,
                             ),
                           ),
                         );
                       }),
                     ),
                     if (_rating > 0) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Text(
                         _rating >= 4
-                            ? 'Great ride! 🎉'
+                            ? 'Great ride!'
                             : _rating >= 3
-                                ? 'Good ride 👍'
-                                : 'We\'ll improve 🙏',
-                        style: IniatoTheme.caption.copyWith(fontSize: 14),
+                                ? 'Good ride'
+                                : "Thanks for the feedback — we'll improve",
+                        style: IniatoTypography.secondary.copyWith(
+                          color: IniatoColors.primaryGreen,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
 
-              // ─── Done ───
               IniatoButton(
-                label: 'Done',
-                onPressed: _isSubmitting ? null : _submitAndExit,
-                icon: Icons.home,
+                label: 'Return home',
+                onPressed: _submitAndExit,
+                isLoading: _isSubmitting,
+                height: 56,
               ),
             ],
           ),

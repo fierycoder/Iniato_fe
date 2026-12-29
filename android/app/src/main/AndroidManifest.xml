@@ -3,18 +3,16 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
 
     <application
-        android:label="iniato_fe"
+        android:label="Iniato"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:icon="@mipmap/ic_launcher">
 
-        <!-- ✅ Mapbox Access Token -->
+        <!-- Google Maps API Key -->
         <meta-data
-            android:name="com.mapbox.maps.token"
-            android:value="pk.eyJ1IjoiaW10aWZheiIsImEiOiJjbWpueDcxN3AwNXljM2ZzY3BqaXJnNHhzIn0.-ZivjZvfhIeSXcJ7MSBRFQ" />
+            android:name="com.google.android.geo.API_KEY"
+            android:value="AIzaSyBKnz2xdZbyfVFFq1AyRoz1svVXAPuyzbI" />
 
         <activity
             android:name=".MainActivity"

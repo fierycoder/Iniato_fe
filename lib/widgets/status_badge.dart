@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../config/theme.dart';
+import '../config/design_system.dart';
 
-/// Color-coded status badge for ride status.
+/// Color-coded status badge for ride/route status (Concept C).
 class StatusBadge extends StatelessWidget {
   final String status;
 
@@ -10,17 +10,17 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: _bgColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(IniatoRadius.pill),
       ),
       child: Text(
         _label,
-        style: TextStyle(
+        style: IniatoTypography.caption.copyWith(
           color: _textColor,
+          fontWeight: FontWeight.w700,
           fontSize: 12,
-          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -31,6 +31,7 @@ class StatusBadge extends StatelessWidget {
       case 'POOL_FORMING':
         return 'Finding riders';
       case 'IN_PROGRESS':
+      case 'ACTIVE':
         return 'In progress';
       case 'COMPLETED':
         return 'Completed';
@@ -44,30 +45,30 @@ class StatusBadge extends StatelessWidget {
   Color get _bgColor {
     switch (status) {
       case 'POOL_FORMING':
-        return IniatoTheme.yellow.withOpacity(0.2);
+        return IniatoColors.softOrange;
       case 'IN_PROGRESS':
-        return IniatoTheme.green.withOpacity(0.15);
+      case 'ACTIVE':
       case 'COMPLETED':
-        return IniatoTheme.success.withOpacity(0.15);
+        return IniatoColors.softMint;
       case 'CANCELLED':
-        return IniatoTheme.error.withOpacity(0.1);
+        return IniatoColors.softError;
       default:
-        return Colors.grey.withOpacity(0.1);
+        return IniatoColors.background;
     }
   }
 
   Color get _textColor {
     switch (status) {
       case 'POOL_FORMING':
-        return IniatoTheme.yellowDark;
+        return const Color(0xFFB4690E);
       case 'IN_PROGRESS':
-        return IniatoTheme.green;
+      case 'ACTIVE':
       case 'COMPLETED':
-        return IniatoTheme.success;
+        return IniatoColors.primaryGreen;
       case 'CANCELLED':
-        return IniatoTheme.error;
+        return IniatoColors.error;
       default:
-        return IniatoTheme.textSecondary;
+        return IniatoColors.textSecondary;
     }
   }
 }

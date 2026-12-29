@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../config/design_system.dart';
 import '../config/theme.dart';
 
-/// Reusable styled text field matching Iniato design.
+/// Reusable styled text field matching Concept C.
 class IniatoTextField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
+  final String? hint;
   final IconData? icon;
   final TextInputType keyboardType;
   final bool obscureText;
@@ -20,6 +22,7 @@ class IniatoTextField extends StatelessWidget {
     super.key,
     required this.controller,
     required this.label,
+    this.hint,
     this.icon,
     this.keyboardType = TextInputType.text,
     this.obscureText = false,
@@ -42,12 +45,11 @@ class IniatoTextField extends StatelessWidget {
       autofocus: autofocus,
       readOnly: readOnly,
       onTap: onTap,
-      decoration: IniatoTheme.inputDecoration(label, icon: icon).copyWith(
-        suffixIcon: suffixIcon,
-      ),
+      decoration: IniatoTheme.inputDecoration(label, icon: icon, hint: hint)
+          .copyWith(suffixIcon: suffixIcon),
       validator: validator,
       onChanged: onChanged,
-      style: IniatoTheme.body,
+      style: IniatoTypography.body,
     );
   }
 }

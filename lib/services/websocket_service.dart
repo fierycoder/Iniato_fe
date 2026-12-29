@@ -10,16 +10,14 @@ class WebSocketService {
   StompClient? _client;
   final _locationController =
       StreamController<DriverLocationUpdate>.broadcast();
-  final _rideStatusController =
-      StreamController<RideStatusEvent>.broadcast();
+  final _rideStatusController = StreamController<RideStatusEvent>.broadcast();
 
   /// Stream of driver location updates for a subscribed ride.
   Stream<DriverLocationUpdate> get locationUpdates =>
       _locationController.stream;
 
   /// Stream of ride status events (passenger accepted, ride started/completed).
-  Stream<RideStatusEvent> get rideStatusUpdates =>
-      _rideStatusController.stream;
+  Stream<RideStatusEvent> get rideStatusUpdates => _rideStatusController.stream;
 
   void Function()? _onConnectedCallback;
   void Function()? _onDisconnectedCallback;
@@ -31,10 +29,12 @@ class WebSocketService {
   Stream<NewRouteEvent> get newRouteUpdates => _newRouteController.stream;
 
   /// Stream of route update/cancellation events.
-  Stream<RouteUpdateEvent> get routeUpdateEvents => _routeUpdateController.stream;
+  Stream<RouteUpdateEvent> get routeUpdateEvents =>
+      _routeUpdateController.stream;
 
   /// Connect to the WebSocket endpoint. [onConnected] fires once STOMP handshake completes.
-  void connect({void Function()? onConnected, void Function()? onDisconnected}) {
+  void connect(
+      {void Function()? onConnected, void Function()? onDisconnected}) {
     _onConnectedCallback = onConnected;
     _onDisconnectedCallback = onDisconnected;
     _client = StompClient(
@@ -97,7 +97,8 @@ class WebSocketService {
             final data = jsonDecode(frame.body!) as Map<String, dynamic>;
             final type = data['type'] as String?;
             if (type != null) {
-              _rideStatusController.add(RideStatusEvent(type: type, data: data));
+              _rideStatusController
+                  .add(RideStatusEvent(type: type, data: data));
             }
           } catch (_) {}
         }
@@ -226,4 +227,3 @@ class DriverLocationUpdate {
     );
   }
 }
-

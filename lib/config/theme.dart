@@ -1,216 +1,148 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'design_system.dart';
 
-/// Iniato design tokens — used across all screens for consistent styling.
+/// Iniato theme & design token bridge (Concept C — Modern Organic).
 class IniatoTheme {
   // ─── Brand Colors ───
-  static const Color green        = Color(0xFF1B5E20);
-  static const Color greenLight   = Color(0xFF2E7D32);
-  static const Color greenMid     = Color(0xFF388E3C);
-  static const Color greenDark    = Color(0xFF0D3B0F);
-  static const Color greenSurface = Color(0xFFE8F5E9);
-  static const Color yellow       = Color(0xFFFFD600);
-  static const Color yellowDark   = Color(0xFFFBC02D);
-  static const Color surface      = Color(0xFFF7F9F7);
-  static const Color cardBg       = Color(0xFFFFFFFF);
-  static const Color textPrimary  = Color(0xFF1A1A1A);
-  static const Color textSecondary= Color(0xFF6B7280);
-  static const Color textHint     = Color(0xFF9CA3AF);
-  static const Color divider      = Color(0xFFE5E7EB);
-  static const Color error        = Color(0xFFDC2626);
-  static const Color success      = Color(0xFF16A34A);
-  static const Color warning      = Color(0xFFF59E0B);
+  static const Color green = IniatoColors.primaryGreen;
+  static const Color greenLight = IniatoColors.brandGreen;
+  static const Color greenMid = IniatoColors.brandGreen;
+  static const Color greenDark = IniatoColors.deepGreen;
+  static const Color greenSurface = IniatoColors.softMint;
+  static const Color lightMint = IniatoColors.lightMint;
+  static const Color orange = IniatoColors.brandOrange;
+  static const Color softOrange = IniatoColors.softOrange;
+  static const Color yellow = IniatoColors.brandOrange;
+  static const Color yellowDark = IniatoColors.brandOrange;
+  static const Color surface = IniatoColors.background;
+  static const Color cardBg = IniatoColors.cardBackground;
+  static const Color textPrimary = IniatoColors.textPrimary;
+  static const Color textSecondary = IniatoColors.textSecondary;
+  static const Color textHint = IniatoColors.textHint;
+  static const Color border = IniatoColors.border;
+  static const Color divider = IniatoColors.divider;
+  static const Color error = IniatoColors.error;
+  static const Color success = IniatoColors.success;
+  static const Color warning = IniatoColors.warning;
 
-  // ─── Gradients ───
+  // ─── Subtle Organic Gradients (used sparingly) ───
   static const LinearGradient brandGradient = LinearGradient(
-    colors: [Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF43A047)],
+    colors: [IniatoColors.primaryGreen, IniatoColors.brandGreen],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFF0D3B0F), Color(0xFF1B5E20), Color(0xFF2E7D32)],
+    colors: [Colors.white, IniatoColors.lightMint],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
 
-  /// Alias kept for backward compatibility with existing screens.
   static const LinearGradient backgroundGradient = heroGradient;
 
   static const LinearGradient cardGradient = LinearGradient(
-    colors: [Colors.white, Color(0xFFF0FDF4)],
+    colors: [Colors.white, IniatoColors.lightMint],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient buttonGradient = LinearGradient(
-    colors: [Color(0xFF2E7D32), Color(0xFF1B5E20)],
+    colors: [IniatoColors.primaryGreen, IniatoColors.primaryGreen],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   // ─── Dimensions ───
-  static const double radiusXs = 6.0;
-  static const double radiusSm = 10.0;
-  static const double radiusMd = 16.0;
-  static const double radiusLg = 24.0;
-  static const double radiusXl = 32.0;
-  static const double paddingSm = 8.0;
-  static const double paddingMd = 16.0;
-  static const double paddingLg = 24.0;
+  static const double radiusXs = 8.0;
+  static const double radiusSm = IniatoRadius.sm;
+  static const double radiusMd = IniatoRadius.button;
+  static const double radiusLg = IniatoRadius.card;
+  static const double radiusXl = IniatoRadius.sheet;
+  static const double paddingSm = IniatoSpacing.sm;
+  static const double paddingMd = IniatoSpacing.lg;
+  static const double paddingLg = IniatoSpacing.xxl;
 
   // ─── Shadows ───
-  static List<BoxShadow> cardShadow = [
-    BoxShadow(
-      color: const Color(0xFF1B5E20).withValues(alpha: 0.08),
-      blurRadius: 24,
-      spreadRadius: 0,
-      offset: const Offset(0, 8),
-    ),
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.04),
-      blurRadius: 6,
-      offset: const Offset(0, 2),
-    ),
-  ];
-
-  static List<BoxShadow> buttonShadow = [
-    BoxShadow(
-      color: const Color(0xFF1B5E20).withValues(alpha: 0.35),
-      blurRadius: 16,
-      offset: const Offset(0, 6),
-    ),
-  ];
-
-  static List<BoxShadow> floatingShadow = [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.14),
-      blurRadius: 32,
-      spreadRadius: 0,
-      offset: const Offset(0, 12),
-    ),
-  ];
+  static List<BoxShadow> cardShadow = IniatoShadows.card;
+  static List<BoxShadow> buttonShadow = IniatoShadows.button;
+  static List<BoxShadow> floatingShadow = IniatoShadows.floating;
 
   // ─── Text Styles ───
-  static const TextStyle display = TextStyle(
-    fontSize: 32,
-    fontWeight: FontWeight.w800,
-    color: green,
-    letterSpacing: -0.5,
-    height: 1.1,
-  );
-
-  static const TextStyle heading = TextStyle(
-    fontSize: 26,
-    fontWeight: FontWeight.w700,
-    color: textPrimary,
-    letterSpacing: -0.3,
-  );
-
-  static const TextStyle subheading = TextStyle(
-    fontSize: 18,
-    fontWeight: FontWeight.w600,
-    color: textPrimary,
-    letterSpacing: -0.1,
-  );
-
-  static const TextStyle body = TextStyle(
-    fontSize: 15,
-    fontWeight: FontWeight.w400,
-    color: textPrimary,
-    height: 1.5,
-  );
-
-  static const TextStyle bodyMedium = TextStyle(
-    fontSize: 15,
-    fontWeight: FontWeight.w500,
-    color: textPrimary,
-  );
-
-  static const TextStyle caption = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w400,
-    color: textSecondary,
-    letterSpacing: 0.2,
-  );
-
-  static const TextStyle label = TextStyle(
-    fontSize: 13,
-    fontWeight: FontWeight.w600,
-    color: textSecondary,
-    letterSpacing: 0.4,
-  );
-
-  static const TextStyle buttonText = TextStyle(
-    fontSize: 16,
-    fontWeight: FontWeight.w700,
-    color: Colors.white,
-    letterSpacing: 0.3,
-  );
-
-  static const TextStyle price = TextStyle(
-    fontSize: 22,
-    fontWeight: FontWeight.w800,
-    color: green,
-    letterSpacing: -0.5,
-  );
+  static const TextStyle display = IniatoTypography.displayHeading;
+  static const TextStyle heading = IniatoTypography.screenHeading;
+  static const TextStyle subheading = IniatoTypography.sectionHeading;
+  static const TextStyle body = IniatoTypography.body;
+  static const TextStyle bodyMedium = IniatoTypography.body;
+  static const TextStyle caption = IniatoTypography.caption;
+  static const TextStyle label = IniatoTypography.secondary;
+  static const TextStyle buttonText = IniatoTypography.button;
+  static const TextStyle price = IniatoTypography.fare;
 
   // ─── Decorations ───
   static BoxDecoration cardDecoration = BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(radiusLg),
-    boxShadow: cardShadow,
+    color: IniatoColors.cardBackground,
+    borderRadius: BorderRadius.circular(IniatoRadius.card),
+    border: Border.all(color: IniatoColors.border, width: 1),
+    boxShadow: IniatoShadows.card,
   );
 
   static BoxDecoration chipDecoration(Color color) => BoxDecoration(
-    color: color.withValues(alpha: 0.1),
-    borderRadius: BorderRadius.circular(radiusXl),
-    border: Border.all(color: color.withValues(alpha: 0.2)),
-  );
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(IniatoRadius.pill),
+      );
 
   static BoxDecoration glassDecoration = BoxDecoration(
-    color: Colors.white.withValues(alpha: 0.85),
-    borderRadius: BorderRadius.circular(radiusLg),
-    border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 1),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.08),
-        blurRadius: 20,
-        offset: const Offset(0, 8),
-      ),
-    ],
+    color: Colors.white.withValues(alpha: 0.94),
+    borderRadius: BorderRadius.circular(IniatoRadius.card),
+    border: Border.all(color: IniatoColors.border, width: 1),
+    boxShadow: IniatoShadows.floating,
   );
 
   // ─── Input Decoration ───
-  static InputDecoration inputDecoration(String label, {IconData? icon, String? hint}) {
+  static InputDecoration inputDecoration(
+    String label, {
+    IconData? icon,
+    String? hint,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: const TextStyle(color: greenLight, fontSize: 14, fontWeight: FontWeight.w500),
-      hintStyle: const TextStyle(color: textHint, fontSize: 14),
+      labelStyle: const TextStyle(
+        fontFamily: IniatoTypography.fontFamily,
+        color: IniatoColors.textSecondary,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+      hintStyle: const TextStyle(
+        fontFamily: IniatoTypography.fontFamily,
+        color: IniatoColors.textHint,
+        fontSize: 14,
+      ),
       prefixIcon: icon != null
           ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Icon(icon, color: greenLight, size: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Icon(icon, color: IniatoColors.primaryGreen, size: 20),
             )
           : null,
       filled: true,
-      fillColor: const Color(0xFFF9FBF9),
+      fillColor: Colors.white,
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: const BorderSide(color: Color(0xFFDDE5DD), width: 1.5),
+        borderRadius: BorderRadius.circular(IniatoRadius.input),
+        borderSide: const BorderSide(color: IniatoColors.border, width: 1.5),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: const BorderSide(color: greenLight, width: 2),
+        borderRadius: BorderRadius.circular(IniatoRadius.input),
+        borderSide:
+            const BorderSide(color: IniatoColors.primaryGreen, width: 2),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: const BorderSide(color: error, width: 1.5),
+        borderRadius: BorderRadius.circular(IniatoRadius.input),
+        borderSide: const BorderSide(color: IniatoColors.error, width: 1.5),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: const BorderSide(color: error, width: 2),
+        borderRadius: BorderRadius.circular(IniatoRadius.input),
+        borderSide: const BorderSide(color: IniatoColors.error, width: 2),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     );
@@ -228,93 +160,113 @@ class IniatoTheme {
 
   // ─── Material Theme ───
   static ThemeData get themeData => ThemeData(
-    useMaterial3: true,
-    primaryColor: green,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: green,
-      primary: green,
-      secondary: greenLight,
-      surface: surface,
-      error: error,
-    ),
-    scaffoldBackgroundColor: surface,
-    fontFamily: 'Roboto',
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.transparent,
-      foregroundColor: Colors.white,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      centerTitle: true,
-      systemOverlayStyle: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
-      titleTextStyle: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: Colors.white,
-        letterSpacing: 0.3,
-      ),
-    ),
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: green,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        shadowColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 28),
-        textStyle: buttonText,
-      ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: green,
-        side: const BorderSide(color: green, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
-      ),
-    ),
-    cardTheme: CardThemeData(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg)),
-      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
-    ),
-    chipTheme: ChipThemeData(
-      backgroundColor: greenSurface,
-      labelStyle: const TextStyle(color: green, fontWeight: FontWeight.w600, fontSize: 12),
-      side: BorderSide.none,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: const Color(0xFF1A1A1A),
-      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      behavior: SnackBarBehavior.floating,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    ),
-    bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-      backgroundColor: Colors.white,
-      selectedItemColor: green,
-      unselectedItemColor: Color(0xFF9CA3AF),
-      type: BottomNavigationBarType.fixed,
-      elevation: 0,
-      selectedLabelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-      unselectedLabelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-    ),
-    dividerTheme: const DividerThemeData(
-      color: divider,
-      thickness: 1,
-      space: 1,
-    ),
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: _FadeSlideTransitionBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      },
-    ),
-  );
+        useMaterial3: true,
+        fontFamily: IniatoTypography.fontFamily,
+        primaryColor: IniatoColors.primaryGreen,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: IniatoColors.primaryGreen,
+          primary: IniatoColors.primaryGreen,
+          secondary: IniatoColors.brandOrange,
+          surface: IniatoColors.background,
+          error: IniatoColors.error,
+        ),
+        scaffoldBackgroundColor: IniatoColors.background,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: IniatoColors.textPrimary,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+          systemOverlayStyle: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+          ),
+          titleTextStyle: TextStyle(
+            fontFamily: IniatoTypography.fontFamily,
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: IniatoColors.textPrimary,
+            letterSpacing: -0.3,
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: IniatoColors.primaryGreen,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(double.infinity, 54),
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(IniatoRadius.button),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+            textStyle: IniatoTypography.button,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: IniatoColors.primaryGreen,
+            minimumSize: const Size(0, 48),
+            side:
+                const BorderSide(color: IniatoColors.primaryGreen, width: 1.5),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(IniatoRadius.button),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+            textStyle: IniatoTypography.button.copyWith(
+              color: IniatoColors.primaryGreen,
+            ),
+          ),
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(IniatoRadius.card),
+            side: const BorderSide(color: IniatoColors.border, width: 1),
+          ),
+          margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
+        ),
+        chipTheme: ChipThemeData(
+          backgroundColor: IniatoColors.softMint,
+          labelStyle: const TextStyle(
+            fontFamily: IniatoTypography.fontFamily,
+            color: IniatoColors.primaryGreen,
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+          ),
+          side: BorderSide.none,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(IniatoRadius.pill),
+          ),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: IniatoColors.textPrimary,
+          contentTextStyle: const TextStyle(
+            fontFamily: IniatoTypography.fontFamily,
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(IniatoRadius.sm),
+          ),
+          behavior: SnackBarBehavior.floating,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        ),
+        dividerTheme: const DividerThemeData(
+          color: IniatoColors.divider,
+          thickness: 1,
+          space: 1,
+        ),
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: _FadeSlideTransitionBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          },
+        ),
+      );
 }
 
 /// Smooth fade+slide transition used across all named routes.
@@ -329,12 +281,13 @@ class _FadeSlideTransitionBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    final curved =
+        CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.04),
+          begin: const Offset(0, 0.03),
           end: Offset.zero,
         ).animate(curved),
         child: child,
@@ -347,13 +300,15 @@ class _FadeSlideTransitionBuilder extends PageTransitionsBuilder {
 Route<T> slideUpRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     pageBuilder: (_, __, ___) => page,
-    transitionDuration: const Duration(milliseconds: 380),
-    reverseTransitionDuration: const Duration(milliseconds: 280),
+    transitionDuration: const Duration(milliseconds: 320),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
     transitionsBuilder: (_, animation, __, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutQuint);
+      final curved =
+          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(curved),
-        child: child,
+        position: Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero)
+            .animate(curved),
+        child: FadeTransition(opacity: curved, child: child),
       );
     },
   );
@@ -363,13 +318,17 @@ Route<T> slideUpRoute<T>(Widget page) {
 Route<T> fadeScaleRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     pageBuilder: (_, __, ___) => page,
-    transitionDuration: const Duration(milliseconds: 300),
+    transitionDuration: const Duration(milliseconds: 260),
     reverseTransitionDuration: const Duration(milliseconds: 200),
     transitionsBuilder: (_, animation, __, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutBack);
+      final curved =
+          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return FadeTransition(
         opacity: animation,
-        child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(curved), child: child),
+        child: ScaleTransition(
+          scale: Tween(begin: 0.94, end: 1.0).animate(curved),
+          child: child,
+        ),
       );
     },
   );
@@ -379,12 +338,14 @@ Route<T> fadeScaleRoute<T>(Widget page) {
 Route<T> slideRightRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     pageBuilder: (_, __, ___) => page,
-    transitionDuration: const Duration(milliseconds: 320),
-    reverseTransitionDuration: const Duration(milliseconds: 250),
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
     transitionsBuilder: (_, animation, __, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      final curved =
+          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return SlideTransition(
-        position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(curved),
+        position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
+            .animate(curved),
         child: child,
       );
     },

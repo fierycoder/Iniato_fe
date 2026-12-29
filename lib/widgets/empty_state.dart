@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../config/theme.dart';
+import '../config/design_system.dart';
 
-/// Reusable empty state widget with icon, title, and subtitle.
+/// Reusable empty state widget (Concept C).
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -24,17 +24,29 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 72, color: IniatoTheme.green.withOpacity(0.3)),
-            const SizedBox(height: 16),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: const BoxDecoration(
+                color: IniatoColors.softMint,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 40,
+                color: IniatoColors.primaryGreen,
+              ),
+            ),
+            const SizedBox(height: 18),
             Text(
               title,
-              style: IniatoTheme.subheading,
+              style: IniatoTypography.sectionHeading,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               subtitle,
-              style: IniatoTheme.caption,
+              style: IniatoTypography.secondary,
               textAlign: TextAlign.center,
             ),
             if (action != null) ...[
