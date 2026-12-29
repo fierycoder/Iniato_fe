@@ -10,9 +10,9 @@ class ApiConfig {
   // WebSocket
   static const String wsUrl = 'https://iniato.duckdns.org/ws/driver-location';
 
-  // Google Maps
+  // Google Maps — pass via --dart-define=GOOGLE_MAPS_API_KEY=your_key
   static const String googleMapsApiKey =
-      'AIzaSyBKnz2xdZbyfVFFq1AyRoz1svVXAPuyzbI';
+      String.fromEnvironment('GOOGLE_MAPS_API_KEY');
   static const String googleGeocodingBase =
       'https://maps.googleapis.com/maps/api/geocode/json';
   static const String googlePlacesAutocompleteBase =

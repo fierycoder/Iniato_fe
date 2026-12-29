@@ -9,10 +9,10 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 
-        <!-- Google Maps API Key -->
+        <!-- Google Maps API Key (loaded from git-ignored android/local.properties) -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyBKnz2xdZbyfVFFq1AyRoz1svVXAPuyzbI" />
+            android:value="${googleMapsApiKey}" />
 
         <activity
             android:name=".MainActivity"
