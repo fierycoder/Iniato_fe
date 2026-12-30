@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/design_system.dart';
 import '../models/user.dart';
+import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/places_storage.dart';
 import '../widgets/iniato_button.dart';
@@ -80,6 +81,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         phoneNumber: _phoneController.text.trim(),
       );
       if (updated != null && mounted) {
+        if (updated.phoneNumber.isNotEmpty) {
+          await ApiService.savePhone(updated.phoneNumber);
+        }
+        if (!mounted) return;
         setState(() {
           _user = updated;
           _isEditing = false;

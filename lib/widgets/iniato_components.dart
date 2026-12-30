@@ -749,7 +749,8 @@ class IniatoDriverCard extends StatelessWidget {
     final initials = driverName.isNotEmpty
         ? driverName
             .trim()
-            .split(' ')
+            .split(RegExp(r'\s+'))
+            .where((e) => e.isNotEmpty)
             .map((e) => e[0])
             .take(2)
             .join()

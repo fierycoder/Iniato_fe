@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart' as gl;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
@@ -10,6 +11,8 @@ import '../config/design_system.dart';
 import '../config/map_style.dart';
 import '../models/direct_ride.dart';
 import '../services/direct_ride_service.dart';
+import '../services/location_service.dart';
+import '../services/websocket_service.dart';
 import '../widgets/iniato_button.dart';
 import '../widgets/iniato_components.dart';
 import '../widgets/iniato_illustrations.dart';
@@ -30,7 +33,17 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
   GoogleMapController? _mapController;
   final Set<Marker> _markers = {};
   final Set<Polyline> _polylines = {};
+  final WebSocketService _wsService = WebSocketService();
+  final LocationService _locationService = LocationService();
+  StreamSubscription? _locationSub;
+  StreamSubscription? _statusSub;
   Timer? _pollTimer;
+  Timer? _riderLocationTimer;
+  Timer? _wsReconnectTimer;
+  gl.Position? _riderPosition;
+  double? _driverLat;
+  double? _driverLng;
+  bool _hasFittedDriverBounds = false;
   bool _isCancelling = false;
 
   @override
@@ -39,14 +52,141 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
     _ride = widget.ride;
     _rebuildMarkers();
     if (_ride.isActive) {
-      _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _poll());
+      _initRiderLocationTracking();
+      _connectWebSocket();
+      // Fallback REST poll in case WebSocket temporarily drops
+      _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) => _poll());
     }
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _riderLocationTimer?.cancel();
+    _wsReconnectTimer?.cancel();
+    _locationSub?.cancel();
+    _statusSub?.cancel();
+    _locationService.dispose();
+    _wsService.dispose();
+    _mapController?.dispose();
     super.dispose();
+  }
+
+  Future<void> _initRiderLocationTracking() async {
+    final pos = await _locationService.getCurrentPosition();
+    if (pos != null && mounted) {
+      _riderPosition = pos;
+      _sendRiderLocation(pos);
+    }
+
+    _locationService.startTracking(
+      distanceFilter: 10,
+      onPosition: (p) {
+        if (!mounted) return;
+        _riderPosition = p;
+        _sendRiderLocation(p);
+      },
+    );
+
+    _riderLocationTimer?.cancel();
+    _riderLocationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_riderPosition != null &&
+          _ride.isActive &&
+          _ride.status != 'STARTED') {
+        _sendRiderLocation(_riderPosition!);
+      }
+    });
+  }
+
+  void _sendRiderLocation(gl.Position pos) {
+    if (_wsService.isConnected && _ride.isActive && _ride.status != 'STARTED') {
+      _wsService.sendDirectRidePassengerLocation(
+        rideId: _ride.id,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+      );
+    }
+  }
+
+  void _connectWebSocket() {
+    _wsService.connect(
+      onConnected: () {
+        _wsReconnectTimer?.cancel();
+        _wsService.subscribeToDirectRide(_ride.id);
+        if (_riderPosition != null &&
+            _ride.isActive &&
+            _ride.status != 'STARTED') {
+          _sendRiderLocation(_riderPosition!);
+        }
+      },
+      onDisconnected: () {
+        if (!_ride.isActive) return;
+        _wsReconnectTimer?.cancel();
+        _wsReconnectTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted && _ride.isActive) _connectWebSocket();
+        });
+      },
+    );
+
+    _locationSub?.cancel();
+    _locationSub = _wsService.locationUpdates.listen((update) {
+      if (!mounted) return;
+      if (update.latitude == 0.0 && update.longitude == 0.0) return;
+      setState(() {
+        _driverLat = update.latitude;
+        _driverLng = update.longitude;
+        _rebuildMarkers();
+      });
+      _fitDriverOnFirstUpdate(update.latitude, update.longitude);
+    });
+
+    _statusSub?.cancel();
+    _statusSub = _wsService.directRideUpdates.listen((event) {
+      if (!mounted) return;
+      try {
+        final latest = DirectRide.fromJson(event.data);
+        setState(() => _ride = latest);
+      } catch (_) {
+        _poll();
+      }
+      if (!_ride.isActive) {
+        _pollTimer?.cancel();
+        _riderLocationTimer?.cancel();
+        _locationService.stopTracking();
+      }
+    });
+  }
+
+  void _fitDriverOnFirstUpdate(double lat, double lng) {
+    if (_hasFittedDriverBounds || _mapController == null) return;
+    _hasFittedDriverBounds = true;
+    final allLats = [lat, _ride.pickupLat, _ride.destinationLat]
+        .where((v) => v != 0.0)
+        .toList();
+    final allLngs = [lng, _ride.pickupLng, _ride.destinationLng]
+        .where((v) => v != 0.0)
+        .toList();
+    if (allLats.length >= 2 && allLngs.length >= 2) {
+      final minLat = allLats.reduce(min);
+      final maxLat = allLats.reduce(max);
+      final minLng = allLngs.reduce(min);
+      final maxLng = allLngs.reduce(max);
+      if (minLat != maxLat || minLng != maxLng) {
+        _mapController!.animateCamera(
+          CameraUpdate.newLatLngBounds(
+            LatLngBounds(
+              southwest: LatLng(minLat, minLng),
+              northeast: LatLng(maxLat, maxLng),
+            ),
+            65,
+          ),
+        );
+        return;
+      }
+    }
+    _mapController!.animateCamera(
+      CameraUpdate.newLatLngZoom(LatLng(lat, lng), 15.0),
+    );
   }
 
   Future<void> _poll() async {
@@ -55,6 +195,8 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
       setState(() => _ride = latest);
       if (!_ride.isActive) {
         _pollTimer?.cancel();
+        _riderLocationTimer?.cancel();
+        _locationService.stopTracking();
       }
     }
   }
@@ -75,6 +217,14 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
         position: LatLng(_ride.destinationLat, _ride.destinationLng),
         infoWindow: InfoWindow(title: _ride.destinationName),
         icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
+      ));
+    }
+    if (_driverLat != null && _driverLng != null) {
+      next.add(Marker(
+        markerId: const MarkerId('driver'),
+        position: LatLng(_driverLat!, _driverLng!),
+        infoWindow: InfoWindow(title: _ride.driverName ?? 'Driver (live)'),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
       ));
     }
     _markers
@@ -145,6 +295,29 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
   }
 
   Future<void> _cancelRide() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel ride?'),
+        content: const Text(
+          'Are you sure you want to cancel this point-to-point ride?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep ride'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Cancel ride',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
     setState(() => _isCancelling = true);
     final ok = await DirectRideService.cancelDirectRide(_ride.id);
     if (!mounted) return;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import '../config/api_config.dart';
 import '../models/user.dart';
 import 'api_service.dart';
+import 'places_storage.dart';
 
 /// Handles authentication: OTP, login, register, logout, token management.
 class AuthService {
@@ -51,6 +52,16 @@ class AuthService {
       }
     }
     return null;
+  }
+
+  /// Verify registration OTP. Returns true strictly on HTTP 200.
+  static Future<bool> verifyRegistrationOtp(String phone, String otp) async {
+    final response = await ApiService.post(
+      ApiConfig.registerVerifyOtp,
+      body: {'phoneNumber': phone, 'otp': otp},
+      auth: false,
+    );
+    return response.statusCode == 200;
   }
 
   // ─── Registration ───
@@ -116,9 +127,14 @@ class AuthService {
 
   static Future<void> logout() async {
     try {
-      await ApiService.post(ApiConfig.logout);
+      final refreshToken = await ApiService.getRefreshToken();
+      final query = refreshToken != null && refreshToken.isNotEmpty
+          ? '?refreshToken=${Uri.encodeQueryComponent(refreshToken)}'
+          : '';
+      await ApiService.post('${ApiConfig.logout}$query');
     } catch (_) {}
     await ApiService.clearToken();
+    await PlacesStorage.clearAll();
   }
 
   // ─── Token Check ───

@@ -4,6 +4,7 @@ import 'package:stomp_dart_client/stomp.dart';
 import 'package:stomp_dart_client/stomp_config.dart';
 import 'package:stomp_dart_client/stomp_frame.dart';
 import '../config/api_config.dart';
+import 'api_service.dart';
 
 /// Real-time driver location tracking via STOMP over WebSocket.
 class WebSocketService {
@@ -24,6 +25,11 @@ class WebSocketService {
 
   final _newRouteController = StreamController<NewRouteEvent>.broadcast();
   final _routeUpdateController = StreamController<RouteUpdateEvent>.broadcast();
+  final _directRideController = StreamController<RideStatusEvent>.broadcast();
+  bool _isConnected = false;
+
+  /// Whether the STOMP WebSocket is currently connected.
+  bool get isConnected => _isConnected;
 
   /// Stream of new route/ride availability events.
   Stream<NewRouteEvent> get newRouteUpdates => _newRouteController.stream;
@@ -32,18 +38,30 @@ class WebSocketService {
   Stream<RouteUpdateEvent> get routeUpdateEvents =>
       _routeUpdateController.stream;
 
-  /// Connect to the WebSocket endpoint. [onConnected] fires once STOMP handshake completes.
-  void connect(
-      {void Function()? onConnected, void Function()? onDisconnected}) {
+  /// Stream of real-time direct ride status events (ACCEPTED, STARTED, COMPLETED, CANCELLED).
+  Stream<RideStatusEvent> get directRideUpdates => _directRideController.stream;
+
+  /// Connect to the WebSocket endpoint with JWT auth header.
+  Future<void> connect(
+      {void Function()? onConnected, void Function()? onDisconnected}) async {
+    _client?.deactivate();
+    _client = null;
     _onConnectedCallback = onConnected;
     _onDisconnectedCallback = onDisconnected;
+    final token = await ApiService.getToken();
+    final authHeaders = <String, String>{
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
     _client = StompClient(
       config: StompConfig.sockJS(
         url: ApiConfig.wsUrl,
+        stompConnectHeaders: authHeaders,
+        webSocketConnectHeaders: authHeaders,
         onConnect: _onConnect,
-        onWebSocketError: (error) {},
-        onStompError: (frame) {},
+        onWebSocketError: (error) => _isConnected = false,
+        onStompError: (frame) => _isConnected = false,
         onDisconnect: (frame) {
+          _isConnected = false;
           _onDisconnectedCallback?.call();
         },
       ),
@@ -52,8 +70,9 @@ class WebSocketService {
   }
 
   void _onConnect(StompFrame frame) {
+    _isConnected = true;
+    // Keep callback intact so auto-reconnects re-subscribe cleanly.
     _onConnectedCallback?.call();
-    _onConnectedCallback = null;
   }
 
   /// Subscribe to new route availability broadcasts.
@@ -74,7 +93,7 @@ class WebSocketService {
   /// Subscribe to route update/cancellation broadcasts.
   void subscribeToRouteUpdates() {
     _client?.subscribe(
-      destination: '/topic/routes/updates',
+      destination: '/topic/routes/updated',
       callback: (frame) {
         if (frame.body != null) {
           try {
@@ -119,8 +138,74 @@ class WebSocketService {
     );
   }
 
+  /// Send rider's live GPS location for a pooled ride so the driver can track them.
+  void sendPassengerLocationUpdate({
+    required int rideId,
+    required double latitude,
+    required double longitude,
+  }) {
+    if (_client == null || !_isConnected) return;
+    _client!.send(
+      destination: '/app/rider/updateLocation',
+      body: jsonEncode({
+        'rideId': rideId,
+        'latitude': latitude,
+        'longitude': longitude,
+      }),
+    );
+  }
+
+  /// Send rider's live GPS location for a direct ride so the driver can track them.
+  void sendDirectRidePassengerLocation({
+    required int rideId,
+    required double latitude,
+    required double longitude,
+  }) {
+    if (_client == null || !_isConnected) return;
+    _client!.send(
+      destination: '/app/direct-ride/rider/updateLocation',
+      body: jsonEncode({
+        'rideId': rideId,
+        'latitude': latitude,
+        'longitude': longitude,
+      }),
+    );
+  }
+
+  /// Subscribe to live location and lifecycle events for a direct ride.
+  void subscribeToDirectRide(int rideId) {
+    for (final status in const ['accepted', 'started', 'completed', 'cancelled']) {
+      _client?.subscribe(
+        destination: '/topic/direct-rides/$rideId/$status',
+        callback: (frame) {
+          if (frame.body != null) {
+            try {
+              final data = jsonDecode(frame.body!) as Map<String, dynamic>;
+              _directRideController.add(
+                RideStatusEvent(type: status.toUpperCase(), data: data),
+              );
+            } catch (_) {}
+          }
+        },
+      );
+    }
+
+    _client?.subscribe(
+      destination: '/topic/direct-rides/$rideId/location',
+      callback: (frame) {
+        if (frame.body != null) {
+          try {
+            final update = DriverLocationUpdate.fromJson(frame.body!);
+            _locationController.add(update);
+          } catch (_) {}
+        }
+      },
+    );
+  }
+
   /// Disconnect and clean up.
   void disconnect() {
+    _isConnected = false;
     _client?.deactivate();
     _client = null;
   }
@@ -131,6 +216,7 @@ class WebSocketService {
     _rideStatusController.close();
     _newRouteController.close();
     _routeUpdateController.close();
+    _directRideController.close();
   }
 }
 

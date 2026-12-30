@@ -60,6 +60,16 @@ class PlacesStorage {
     await prefs.remove(_savedKey(slot));
   }
 
+  /// Clear all saved and recent places (called on logout).
+  static Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_recentKey);
+    await prefs.remove(_legacyRecentKey);
+    await prefs.remove(_savedKey('home'));
+    await prefs.remove(_savedKey('work'));
+    await prefs.remove(_savedKey('saved'));
+  }
+
   static Future<List<SavedPlace>> getRecentPlaces() async {
     final prefs = await SharedPreferences.getInstance();
     final rawList = prefs.getStringList(_recentKey);

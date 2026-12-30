@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart' as gl;
 import 'package:http/http.dart' as http;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../config/api_config.dart';
@@ -12,6 +13,7 @@ import '../config/theme.dart';
 import '../models/ride.dart';
 import '../models/fare_estimate.dart';
 import '../services/api_service.dart';
+import '../services/location_service.dart';
 import '../services/websocket_service.dart';
 import '../services/ride_service.dart';
 import '../widgets/iniato_button.dart';
@@ -46,10 +48,14 @@ class ActiveRideScreen extends StatefulWidget {
 
 class _ActiveRideScreenState extends State<ActiveRideScreen> {
   final WebSocketService _wsService = WebSocketService();
+  final LocationService _riderLocationService = LocationService();
   GoogleMapController? _mapController;
   StreamSubscription? _locationSub;
   StreamSubscription? _statusSub;
   Timer? _wsReconnectTimer;
+  Timer? _riderLocationTimer;
+  gl.Position? _riderPosition;
+  bool _hasFittedDriverBounds = false;
 
   String _rideStatus = 'PENDING_ACCEPTANCE';
   double? _driverLat, _driverLng;
@@ -130,7 +136,42 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
     // Generate a 4-digit boarding OTP tied to this ride session
     _boardingOtp = (1000 + Random().nextInt(9000)).toString();
     _loadPhone();
+    _initRiderLocationTracking();
     _connectWebSocket();
+  }
+
+  Future<void> _initRiderLocationTracking() async {
+    final pos = await _riderLocationService.getCurrentPosition();
+    if (pos != null && mounted) {
+      _riderPosition = pos;
+      _sendRiderLocation(pos);
+    }
+
+    _riderLocationService.startTracking(
+      distanceFilter: 10,
+      onPosition: (p) {
+        if (!mounted) return;
+        _riderPosition = p;
+        _sendRiderLocation(p);
+      },
+    );
+
+    _riderLocationTimer?.cancel();
+    _riderLocationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_riderPosition != null && _rideStatus != 'STARTED') {
+        _sendRiderLocation(_riderPosition!);
+      }
+    });
+  }
+
+  void _sendRiderLocation(gl.Position pos) {
+    if (_wsService.isConnected && _rideStatus != 'STARTED') {
+      _wsService.sendPassengerLocationUpdate(
+        rideId: widget.ride.rideId,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+      );
+    }
   }
 
   Future<void> _loadPhone() async {
@@ -179,6 +220,9 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       onConnected: () {
         _wsReconnectTimer?.cancel();
         _wsService.subscribeToRide(widget.ride.rideId);
+        if (_riderPosition != null && _rideStatus != 'STARTED') {
+          _sendRiderLocation(_riderPosition!);
+        }
       },
       onDisconnected: () {
         _wsReconnectTimer?.cancel();
@@ -188,6 +232,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       },
     );
 
+    _locationSub?.cancel();
     _locationSub = _wsService.locationUpdates.listen((update) {
       if (mounted) {
         setState(() {
@@ -198,6 +243,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       }
     });
 
+    _statusSub?.cancel();
     _statusSub = _wsService.rideStatusUpdates.listen((event) {
       if (!mounted) return;
       switch (event.type) {
@@ -211,6 +257,9 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
             setState(() => _rideStatus = 'POOL_FORMING_CONFIRMED');
           }
           setState(() => _activeRiderCount = max(_activeRiderCount + 1, 2));
+          break;
+        case 'PASSENGER_LEFT':
+          setState(() => _activeRiderCount = max(1, _activeRiderCount - 1));
           break;
         case 'FARE_UPDATED':
           final targetPhone = (event.data['passengerPhone'] ??
@@ -284,29 +333,40 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   }
 
   void _updateDriverOnMap(double lat, double lng) {
-    if (!mounted) return;
+    if (!mounted || (lat == 0.0 && lng == 0.0)) return;
     _rebuildMarkers();
 
     if (_mapController == null) return;
-    if (widget.destLat != 0.0) {
-      final allLats = [lat, widget.pickupLat, widget.destLat]
-          .where((v) => v != 0.0)
-          .toList();
-      final allLngs = [lng, widget.pickupLng, widget.destLng]
-          .where((v) => v != 0.0)
-          .toList();
-      final bounds = LatLngBounds(
-        southwest: LatLng(allLats.reduce(min), allLngs.reduce(min)),
-        northeast: LatLng(allLats.reduce(max), allLngs.reduce(max)),
-      );
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLngBounds(bounds, 60),
-      );
-    } else {
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(lat, lng), 15.0),
-      );
+    // Only auto-fit bounds the first time we hear from the driver so we don't
+    // fight the user's pan/zoom on every GPS tick.
+    if (_hasFittedDriverBounds) return;
+    _hasFittedDriverBounds = true;
+
+    final allLats = [lat, widget.pickupLat, widget.destLat]
+        .where((v) => v != 0.0)
+        .toList();
+    final allLngs = [lng, widget.pickupLng, widget.destLng]
+        .where((v) => v != 0.0)
+        .toList();
+    if (allLats.length >= 2 && allLngs.length >= 2) {
+      final minLat = allLats.reduce(min);
+      final maxLat = allLats.reduce(max);
+      final minLng = allLngs.reduce(min);
+      final maxLng = allLngs.reduce(max);
+      if (minLat != maxLat || minLng != maxLng) {
+        final bounds = LatLngBounds(
+          southwest: LatLng(minLat, minLng),
+          northeast: LatLng(maxLat, maxLng),
+        );
+        _mapController!.animateCamera(
+          CameraUpdate.newLatLngBounds(bounds, 60),
+        );
+        return;
+      }
     }
+    _mapController!.animateCamera(
+      CameraUpdate.newLatLngZoom(LatLng(lat, lng), 15.0),
+    );
   }
 
   void _rebuildMarkers() {
@@ -448,8 +508,15 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
 
     setState(() => _isCancelling = true);
     try {
-      await RideService.leaveRide(widget.ride.rideId);
+      final result = await RideService.leaveRide(widget.ride.rideId);
       if (!mounted) return;
+      if (result == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Could not leave ride. Please try again.')),
+        );
+        return;
+      }
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const MainNavScreen()),
@@ -522,7 +589,10 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
     _locationSub?.cancel();
     _statusSub?.cancel();
     _wsReconnectTimer?.cancel();
+    _riderLocationTimer?.cancel();
+    _riderLocationService.dispose();
     _wsService.dispose();
+    _mapController?.dispose();
     super.dispose();
   }
 

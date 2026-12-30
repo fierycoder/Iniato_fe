@@ -210,7 +210,11 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _searchResults = []);
     FocusScope.of(context).unfocus();
 
-    if (_pickupLat != null && _destLat != null && _destName.isNotEmpty) {
+    if (_pickupLat != null &&
+        _pickupLng != null &&
+        _destLat != null &&
+        _destLng != null &&
+        _destName.isNotEmpty) {
       _navigateToMatching();
     }
   }

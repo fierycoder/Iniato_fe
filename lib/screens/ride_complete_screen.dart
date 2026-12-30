@@ -51,15 +51,25 @@ class _RideCompleteScreenState extends State<RideCompleteScreen>
 
   Future<void> _submitAndExit() async {
     setState(() => _isSubmitting = true);
-    if (_rating > 0) {
-      await RideService.rateDriver(widget.ride.rideId, _rating);
+    try {
+      if (_rating > 0) {
+        await RideService.rateDriver(widget.ride.rideId, _rating);
+      }
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainNavScreen()),
+        (route) => false,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Could not submit rating. Please try again.')),
+        );
+      }
     }
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const MainNavScreen()),
-      (route) => false,
-    );
   }
 
   @override

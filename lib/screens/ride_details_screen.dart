@@ -86,10 +86,11 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final driverName = widget.ride.driverName ?? 'Driver';
-    final initials = driverName.isNotEmpty
+    final initials = driverName.trim().isNotEmpty
         ? driverName
             .trim()
-            .split(' ')
+            .split(RegExp(r'\s+'))
+            .where((e) => e.isNotEmpty)
             .map((e) => e[0])
             .take(2)
             .join()

@@ -92,9 +92,8 @@ class _OtpScreenState extends State<OtpScreen> {
 
   Future<void> verifyOtp() async {
     final otp = _otpValue.trim();
-    if (otp.length < 4) {
-      setState(
-          () => _errorText = 'Please enter the complete verification code');
+    if (otp.length < 6) {
+      setState(() => _errorText = 'Please enter the 6-digit verification code');
       return;
     }
 
@@ -103,22 +102,33 @@ class _OtpScreenState extends State<OtpScreen> {
       _errorText = null;
     });
     try {
-      final authResponse = await AuthService.verifyOtp(
-        widget.phoneNumber,
-        otp,
-        isLogin: widget.isLogin,
-      );
-
-      if (!mounted) return;
-
-      if (authResponse != null) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const MainNavScreen()),
-          (route) => false,
+      if (widget.isLogin) {
+        final authResponse = await AuthService.verifyOtp(
+          widget.phoneNumber,
+          otp,
+          isLogin: true,
         );
+        if (!mounted) return;
+        if (authResponse != null) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (_) => const MainNavScreen()),
+            (route) => false,
+          );
+        } else {
+          setState(
+              () => _errorText = 'Invalid OTP. Please check and try again.');
+        }
       } else {
-        setState(() => _errorText = 'Invalid OTP. Please check and try again.');
+        final verified =
+            await AuthService.verifyRegistrationOtp(widget.phoneNumber, otp);
+        if (!mounted) return;
+        if (verified) {
+          Navigator.pop(context, true);
+        } else {
+          setState(
+              () => _errorText = 'Invalid OTP. Please check and try again.');
+        }
       }
     } catch (e) {
       if (mounted) {

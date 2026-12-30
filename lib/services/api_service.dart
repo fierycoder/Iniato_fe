@@ -23,6 +23,8 @@ class ApiService {
   static Future<void> clearToken() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
+    await prefs.remove('refresh_token');
+    await prefs.remove(_phoneKey);
   }
 
   static Future<bool> isLoggedIn() async {
@@ -141,14 +143,24 @@ class ApiService {
     await prefs.remove('refresh_token');
   }
 
+  static const Duration _timeout = Duration(seconds: 20);
+  static Future<bool>? _refreshFuture;
+
   /// Silently exchange the refresh token for a new access token.
-  static Future<bool> refreshAccessToken() async {
+  /// Single-flight locked so concurrent 401s share one refresh call.
+  static Future<bool> refreshAccessToken() {
+    _refreshFuture ??= _doRefresh().whenComplete(() => _refreshFuture = null);
+    return _refreshFuture!;
+  }
+
+  static Future<bool> _doRefresh() async {
     final refreshToken = await getRefreshToken();
-    if (refreshToken == null) return false;
+    if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
+      final encoded = Uri.encodeQueryComponent(refreshToken);
       final url = Uri.parse(
-          '${ApiConfig.baseUrl}${ApiConfig.refreshToken}?refreshToken=$refreshToken');
-      final response = await http.post(url);
+          '${ApiConfig.baseUrl}${ApiConfig.refreshToken}?refreshToken=$encoded');
+      final response = await http.post(url).timeout(_timeout);
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         await saveToken(data['token']);
@@ -157,10 +169,14 @@ class ApiService {
         }
         return true;
       }
+      if (response.statusCode == 400 || response.statusCode == 401) {
+        await clearToken();
+      }
     } catch (_) {}
     return false;
   }
 
-  /// GET an external URL (e.g. Mapbox) without auth.
-  static Future<http.Response> getExternal(Uri url) => http.get(url);
+  /// GET an external URL (e.g. Google Maps) without auth.
+  static Future<http.Response> getExternal(Uri url) =>
+      http.get(url).timeout(_timeout);
 }

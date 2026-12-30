@@ -71,6 +71,8 @@ class _RouteMatchScreenState extends State<RouteMatchScreen> {
       onConnected: () {
         _ws.subscribeToRouteAvailability();
         _ws.subscribeToRouteUpdates();
+        _newRouteSub?.cancel();
+        _routeUpdateSub?.cancel();
         _newRouteSub = _ws.newRouteUpdates.listen(_onNewRoute);
         _routeUpdateSub = _ws.routeUpdateEvents.listen(_onRouteUpdate);
       },
@@ -600,10 +602,11 @@ class _RouteMatchScreenState extends State<RouteMatchScreen> {
     final isFull = seats <= 0;
     final totalSeats = max(4, seats + ride.coRiderCount);
     final driverName = ride.driverName ?? 'Driver';
-    final initials = driverName.isNotEmpty
+    final initials = driverName.trim().isNotEmpty
         ? driverName
             .trim()
-            .split(' ')
+            .split(RegExp(r'\s+'))
+            .where((e) => e.isNotEmpty)
             .map((e) => e[0])
             .take(2)
             .join()

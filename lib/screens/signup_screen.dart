@@ -6,6 +6,7 @@ import '../widgets/iniato_components.dart';
 import '../widgets/iniato_text_field.dart';
 import 'login_screen.dart';
 import 'otp_screen.dart';
+import 'main_nav_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -40,38 +41,56 @@ class _SignupScreenState extends State<SignupScreen> {
   Future<void> registerRider() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final phone = phoneController.text.trim();
     setState(() => isLoading = true);
     try {
+      // 1. Send OTP first (backend requires Redis OTP-verified flag before register)
+      final otpSent = await AuthService.sendOtp(phone, isLogin: false);
+      if (!mounted) return;
+      if (!otpSent) {
+        _showSnackBar('Could not send OTP. Please check your phone number.');
+        return;
+      }
+
+      // 2. Verify OTP in OtpScreen
+      final verified = await Navigator.push<bool>(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) => OtpScreen(
+            phoneNumber: phone,
+            isLogin: false,
+          ),
+          transitionsBuilder: (_, anim, __, child) =>
+              FadeTransition(opacity: anim, child: child),
+        ),
+      );
+      if (!mounted || verified != true) return;
+
+      // 3. Complete registration now that phone is verified
+      setState(() => isLoading = true);
       final success = await AuthService.registerRider(
-        phone: phoneController.text.trim(),
+        phone: phone,
         fullName: nameController.text.trim(),
         email: emailController.text.trim(),
         password: passwordController.text.trim(),
         gender: selectedGender,
         preferredPaymentMethod: selectedPayment,
       );
-
       if (!mounted) return;
 
       if (success) {
-        await AuthService.sendOtp(phoneController.text.trim(), isLogin: false);
-        if (!mounted) return;
-        Navigator.push(
+        Navigator.pushAndRemoveUntil(
           context,
-          PageRouteBuilder(
-            pageBuilder: (_, __, ___) => OtpScreen(
-              phoneNumber: phoneController.text.trim(),
-              isLogin: false,
-            ),
-            transitionsBuilder: (_, anim, __, child) =>
-                FadeTransition(opacity: anim, child: child),
-          ),
+          MaterialPageRoute(builder: (_) => const MainNavScreen()),
+          (route) => false,
         );
       } else {
         _showSnackBar('Registration failed. Phone or email may already exist.');
       }
-    } catch (e) {
-      _showSnackBar('Error: $e');
+    } catch (_) {
+      if (mounted) {
+        _showSnackBar('Something went wrong. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
