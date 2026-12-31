@@ -46,6 +46,48 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
   double? _driverLng;
   bool _hasFittedDriverBounds = false;
   bool _isCancelling = false;
+  bool _driverArrived = false;
+  int _rating = 0;
+  bool _isRatingSubmitting = false;
+
+  String? _etaLabel() {
+    if (_driverLat == null || _driverLng == null) return null;
+    final targetLat =
+        _ride.status == 'STARTED' ? _ride.destinationLat : _ride.pickupLat;
+    final targetLng =
+        _ride.status == 'STARTED' ? _ride.destinationLng : _ride.pickupLng;
+    if (targetLat == 0.0 && targetLng == 0.0) return null;
+    final meters = gl.Geolocator.distanceBetween(
+      _driverLat!,
+      _driverLng!,
+      targetLat,
+      targetLng,
+    );
+    final km = meters / 1000.0;
+    final mins = max(1, (km / 22.0 * 60).round());
+    final distText =
+        km < 1.0 ? '${meters.round()} m' : '${km.toStringAsFixed(1)} km';
+    return _ride.status == 'STARTED'
+        ? '~$mins min to drop · $distText'
+        : '~$mins min away · $distText';
+  }
+
+  Future<void> _submitRatingAndExit() async {
+    setState(() => _isRatingSubmitting = true);
+    try {
+      if (_rating > 0) {
+        await DirectRideService.rateDriver(_ride.id, _rating);
+      }
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainNavScreen()),
+        (route) => false,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _isRatingSubmitting = false);
+    }
+  }
 
   @override
   void initState() {
@@ -144,9 +186,22 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
     _statusSub?.cancel();
     _statusSub = _wsService.directRideUpdates.listen((event) {
       if (!mounted) return;
+      if (event.type == 'ARRIVED') {
+        setState(() => _driverArrived = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your driver has arrived at pickup!'),
+            backgroundColor: IniatoColors.primaryGreen,
+          ),
+        );
+        return;
+      }
       try {
         final latest = DirectRide.fromJson(event.data);
-        setState(() => _ride = latest);
+        setState(() {
+          _ride = latest;
+          if (latest.status == 'STARTED') _driverArrived = false;
+        });
       } catch (_) {
         _poll();
       }
@@ -428,17 +483,55 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
                     note: 'Iniato Direct Ride #${_ride.id}',
                   ),
                 ],
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                // Driver rating card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(IniatoRadius.card),
+                    border: Border.all(color: IniatoColors.border),
+                    boxShadow: IniatoShadows.card,
+                  ),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Rate your driver',
+                        style: IniatoTypography.sectionHeading,
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(5, (i) {
+                          final filled = i < _rating;
+                          return GestureDetector(
+                            onTap: () => setState(() => _rating = i + 1),
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 5),
+                              child: Icon(
+                                filled
+                                    ? Icons.star_rounded
+                                    : Icons.star_outline_rounded,
+                                size: 36,
+                                color: filled
+                                    ? IniatoColors.brandOrange
+                                    : IniatoColors.border,
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
                 IniatoButton(
                   label: 'Return home',
                   height: 56,
-                  onPressed: () {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MainNavScreen()),
-                      (route) => false,
-                    );
-                  },
+                  isLoading: _isRatingSubmitting,
+                  onPressed: _submitRatingAndExit,
                 ),
               ],
             ),
@@ -578,6 +671,58 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
                       ],
                     ),
                   ),
+                  if (_driverArrived && isAccepted) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: IniatoColors.softMint,
+                        borderRadius: BorderRadius.circular(IniatoRadius.sm),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_rounded,
+                              color: IniatoColors.primaryGreen, size: 17),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Driver has arrived at pickup!',
+                            style: IniatoTypography.caption.copyWith(
+                              color: IniatoColors.primaryGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else if (_etaLabel() != null &&
+                      (isAccepted || isStarted)) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: IniatoColors.lightMint,
+                        borderRadius: BorderRadius.circular(IniatoRadius.sm),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded,
+                              color: IniatoColors.primaryGreen, size: 16),
+                          const SizedBox(width: 8),
+                          Text(
+                            _etaLabel()!,
+                            style: IniatoTypography.caption.copyWith(
+                              color: IniatoColors.primaryGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (_ride.driverName != null &&
                       _ride.driverName!.isNotEmpty) ...[
                     const SizedBox(height: 14),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as gl;
 import 'package:http/http.dart' as http;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../config/api_config.dart';
 import '../config/design_system.dart';
 import '../config/map_style.dart';
@@ -65,7 +66,76 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   bool _isRequestingDropOff = false;
   bool _dropOffRequested = false;
   bool _alreadyDropped = false;
+  bool _driverArrived = false;
   String? _myPhone;
+
+  String? _etaLabel() {
+    if (_driverLat == null || _driverLng == null) return null;
+    final targetLat = _rideStatus == 'STARTED' ? widget.destLat : widget.pickupLat;
+    final targetLng = _rideStatus == 'STARTED' ? widget.destLng : widget.pickupLng;
+    if (targetLat == 0.0 && targetLng == 0.0) return null;
+    final meters = gl.Geolocator.distanceBetween(
+      _driverLat!,
+      _driverLng!,
+      targetLat,
+      targetLng,
+    );
+    final km = meters / 1000.0;
+    final mins = max(1, (km / 22.0 * 60).round());
+    final distText =
+        km < 1.0 ? '${meters.round()} m' : '${km.toStringAsFixed(1)} km';
+    return _rideStatus == 'STARTED'
+        ? '~$mins min to drop · $distText'
+        : '~$mins min away · $distText';
+  }
+
+  Future<void> _callDriver() async {
+    final phone = widget.ride.driverPhone;
+    if (phone == null || phone.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Driver contact unavailable')),
+      );
+      return;
+    }
+    final uri = Uri(scheme: 'tel', path: phone.trim());
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Call driver: $phone')),
+      );
+    }
+  }
+
+  Future<void> _triggerSos() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Emergency SOS'),
+        content: const Text('Call emergency services (112) immediately?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: IniatoColors.error),
+            child: const Text('Call 112', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final uri = Uri(scheme: 'tel', path: '112');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dial 112 for emergency help')),
+      );
+    }
+  }
 
   // Map state
   bool _routeDrawn = false;
@@ -90,9 +160,6 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
 
   // Queued PASSENGER_ADDED that arrived before phone loaded
   bool _pendingPassengerAdded = false;
-
-  // 4-digit boarding OTP — shown to rider, driver scans/reads it to confirm boarding
-  late final String _boardingOtp;
 
   /// Navigate to RideCompleteScreen, using the dynamically settled fare if available.
   Future<void> _navigateToComplete({
@@ -142,13 +209,16 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   @override
   void initState() {
     super.initState();
-    // Always start as PENDING_ACCEPTANCE — the driver hasn't confirmed yet.
-    // Status advances only when we receive websocket events.
-    _rideStatus = 'PENDING_ACCEPTANCE';
+    // Restore actual ride state when resuming an active ride.
+    if (widget.ride.status == 'STARTED') {
+      _rideStatus = 'STARTED';
+    } else if (widget.ride.passengerStatus == 'CONFIRMED') {
+      _rideStatus = 'POOL_FORMING_CONFIRMED';
+    } else {
+      _rideStatus = 'PENDING_ACCEPTANCE';
+    }
     _currentFare = widget.ride.fareShare;
     _activeRiderCount = max(1, widget.ride.passengers.length);
-    // Generate a 4-digit boarding OTP tied to this ride session
-    _boardingOtp = (1000 + Random().nextInt(9000)).toString();
     _loadPhone();
     _initRiderLocationTracking();
     _connectWebSocket();
@@ -311,8 +381,20 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
             setState(() => _currentFare = newFare);
           }
           break;
+        case 'DRIVER_ARRIVED':
+          setState(() => _driverArrived = true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Your driver has arrived at pickup!'),
+              backgroundColor: IniatoColors.primaryGreen,
+            ),
+          );
+          break;
         case 'RIDE_STARTED':
-          setState(() => _rideStatus = 'STARTED');
+          setState(() {
+            _rideStatus = 'STARTED';
+            _driverArrived = false;
+          });
           _drawRoute();
           break;
         case 'RIDE_CANCELLED':
@@ -833,25 +915,68 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
 
                       const SizedBox(height: 16),
 
+                      // Live arrival / ETA banner
+                      if (_driverArrived && !isInProgress) ...[
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: IniatoColors.softMint,
+                            borderRadius:
+                                BorderRadius.circular(IniatoRadius.sm),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.check_circle_rounded,
+                                  color: IniatoColors.primaryGreen, size: 18),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Driver has arrived at pickup!',
+                                style: IniatoTypography.body.copyWith(
+                                  color: IniatoColors.primaryGreen,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else if (_etaLabel() != null) ...[
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: IniatoColors.lightMint,
+                            borderRadius:
+                                BorderRadius.circular(IniatoRadius.sm),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.schedule_rounded,
+                                  color: IniatoColors.primaryGreen, size: 17),
+                              const SizedBox(width: 8),
+                              Text(
+                                _etaLabel()!,
+                                style: IniatoTypography.caption.copyWith(
+                                  color: IniatoColors.primaryGreen,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+
                       // Driver row & call button
                       IniatoDriverCard(
-                        driverName:
-                            widget.ride.driverPhone ?? 'Shared Auto Driver',
-                        vehicleNumber: widget.ride.pickupLocation.isNotEmpty &&
-                                !isInProgress
-                            ? null
-                            : null,
-                        onCallTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                widget.ride.driverPhone != null
-                                    ? 'Driver contact: ${widget.ride.driverPhone}'
-                                    : 'Driver contact unavailable',
-                              ),
-                            ),
-                          );
-                        },
+                        driverName: widget.ride.driverName ??
+                            widget.ride.driverPhone ??
+                            'Shared Auto Driver',
+                        vehicleNumber: widget.ride.vehicleNumber,
+                        onCallTap: _callDriver,
                       ),
 
                       const SizedBox(height: 12),
@@ -944,7 +1069,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Boarding OTP',
+                                      'Ride ID',
                                       style: IniatoTypography.cardHeading,
                                     ),
                                     Text(
@@ -955,10 +1080,10 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                                 ),
                               ),
                               Text(
-                                _boardingOtp,
+                                '#${widget.ride.rideId}',
                                 style: IniatoTypography.sectionHeading.copyWith(
                                   color: IniatoColors.primaryGreen,
-                                  letterSpacing: 4,
+                                  letterSpacing: 1.5,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -994,13 +1119,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                           ),
                           const SizedBox(width: 12),
                           InkWell(
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Emergency SOS triggered'),
-                                ),
-                              );
-                            },
+                            onTap: _triggerSos,
                             borderRadius:
                                 BorderRadius.circular(IniatoRadius.button),
                             child: Container(

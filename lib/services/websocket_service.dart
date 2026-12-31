@@ -174,7 +174,8 @@ class WebSocketService {
 
   /// Subscribe to live location and lifecycle events for a direct ride.
   void subscribeToDirectRide(int rideId) {
-    for (final status in const ['accepted', 'started', 'completed', 'cancelled']) {
+    for (final status
+        in const ['accepted', 'arrived', 'started', 'completed', 'cancelled']) {
       _client?.subscribe(
         destination: '/topic/direct-rides/$rideId/$status',
         callback: (frame) {

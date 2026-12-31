@@ -99,4 +99,16 @@ class DirectRideService {
       return false;
     }
   }
+
+  static Future<bool> rateDriver(int rideId, int rating) async {
+    try {
+      final resp = await ApiService.post(
+        '/api/direct-rides/$rideId/rate',
+        body: {'rating': rating},
+      );
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
 }

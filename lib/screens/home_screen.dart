@@ -206,6 +206,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     myLocationButtonEnabled: false,
                     zoomControlsEnabled: false,
                     mapToolbarEnabled: false,
+                    markers: _nearbyRoutes
+                        .where((r) => r.originLat != 0.0 && r.originLng != 0.0)
+                        .map(
+                          (r) => Marker(
+                            markerId: MarkerId('route_${r.routeId}'),
+                            position: LatLng(r.originLat, r.originLng),
+                            infoWindow: InfoWindow(
+                              title: 'Shared Auto · ${r.availableSeats} seats',
+                            ),
+                            icon: BitmapDescriptor.defaultMarkerWithHue(
+                              BitmapDescriptor.hueAzure,
+                            ),
+                          ),
+                        )
+                        .toSet(),
                     onMapCreated: _onMapCreated,
                   ),
           ),

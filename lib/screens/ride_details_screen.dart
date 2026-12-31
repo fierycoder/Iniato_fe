@@ -222,7 +222,7 @@ class _RideDetailsScreenState extends State<RideDetailsScreen> {
                                     ),
                                     const SizedBox(width: 4),
                                     Text(
-                                      '4.8',
+                                      'Shared Auto',
                                       style: IniatoTypography.caption.copyWith(
                                         fontWeight: FontWeight.w700,
                                         color: IniatoColors.textPrimary,

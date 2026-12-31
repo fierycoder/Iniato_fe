@@ -64,12 +64,7 @@ class RideService {
               .toList();
         }
       }
-    } catch (e) {
-      assert(() {
-        print('Error in getMyRides: $e');
-        return true;
-      }());
-    }
+    } catch (_) {}
     return [];
   }
 
