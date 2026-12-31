@@ -20,6 +20,7 @@ class DirectRide {
   final int passengerCount;
   final String? passengerName;
   final String? driverName;
+  final String? driverUpiId;
   final double? driverRating;
   final double? convenienceFee;
 
@@ -44,6 +45,7 @@ class DirectRide {
     this.passengerCount = 1,
     this.passengerName,
     this.driverName,
+    this.driverUpiId,
     this.driverRating,
     this.convenienceFee,
   });
@@ -71,6 +73,7 @@ class DirectRide {
       passengerCount: (json['passengerCount'] as num?)?.toInt() ?? 1,
       passengerName: json['passengerName']?.toString(),
       driverName: json['driverName']?.toString(),
+      driverUpiId: json['driverUpiId']?.toString(),
       driverRating: (json['driverRating'] as num?)?.toDouble(),
       convenienceFee: (json['convenienceFee'] as num?)?.toDouble(),
     );

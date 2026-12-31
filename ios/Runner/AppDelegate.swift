@@ -10,12 +10,22 @@ import GoogleMaps
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
 
-        print("🔥 APP DELEGATE STARTED")
+        print("🔥 INIATO APP DELEGATE STARTED")
 
-        if let apiKey = Bundle.main.object(forInfoDictionaryKey: "GMSApiKey") as? String,
-           !apiKey.isEmpty,
-           !apiKey.hasPrefix("$(") {
-            GMSServices.provideAPIKey(apiKey)
+        guard let apiKey = Bundle.main.object(
+            forInfoDictionaryKey: "GMSApiKey"
+        ) as? String,
+        !apiKey.isEmpty,
+        !apiKey.hasPrefix("$(") else {
+            fatalError("❌ GOOGLE MAPS API KEY MISSING")
+        }
+
+        let success = GMSServices.provideAPIKey(apiKey)
+
+        print("🗺️ GOOGLE MAPS API KEY ACCEPTED: \(success)")
+
+        guard success else {
+            fatalError("❌ GOOGLE MAPS INITIALIZATION FAILED")
         }
 
         print("✅ GOOGLE MAPS INITIALIZED")

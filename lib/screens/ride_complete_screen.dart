@@ -7,14 +7,17 @@ import '../widgets/fare_breakdown.dart';
 import '../widgets/iniato_button.dart';
 import '../widgets/iniato_components.dart';
 import '../widgets/iniato_illustrations.dart';
+import '../widgets/ride_payment_card.dart';
 import 'main_nav_screen.dart';
 
-/// Post-ride arrival & rating screen — Concept C.
+/// Post-ride arrival, UPI QR / Cash payment, and rating screen — Concept C.
 class RideCompleteScreen extends StatefulWidget {
   final Ride ride;
   final FareEstimate? fareEstimate;
   final String? riderPickup;
   final String? riderDest;
+  final String? driverName;
+  final String? driverUpiId;
 
   const RideCompleteScreen({
     super.key,
@@ -22,6 +25,8 @@ class RideCompleteScreen extends StatefulWidget {
     this.fareEstimate,
     this.riderPickup,
     this.riderDest,
+    this.driverName,
+    this.driverUpiId,
   });
 
   @override
@@ -165,7 +170,7 @@ class _RideCompleteScreenState extends State<RideCompleteScreen>
               ),
               const SizedBox(height: 16),
 
-              // Fare Breakdown + Payment Status
+              // Fare Breakdown + UPI QR / Cash Payment Card
               if (widget.fareEstimate != null) ...[
                 FareBreakdownWidget(
                   fare: widget.fareEstimate!,
@@ -173,34 +178,13 @@ class _RideCompleteScreenState extends State<RideCompleteScreen>
                       ? 1
                       : widget.ride.passengers.length,
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: IniatoColors.softOrange,
-                    borderRadius: BorderRadius.circular(IniatoRadius.sm),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.payments_outlined,
-                        color: IniatoColors.brandOrange,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Pay driver directly in cash / UPI',
-                        style: IniatoTypography.caption.copyWith(
-                          color: const Color(0xFFB4690E),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
+                const SizedBox(height: 14),
+                RidePaymentCard(
+                  amount: widget.fareEstimate!.perPassengerFare,
+                  convenienceFee: widget.fareEstimate!.convenienceFee,
+                  driverName: widget.driverName ?? widget.ride.driverName,
+                  driverUpiId: widget.driverUpiId ?? widget.ride.driverUpiId,
+                  note: 'Iniato Ride #${widget.ride.rideId}',
                 ),
               ],
 

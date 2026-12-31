@@ -3,6 +3,8 @@ class Ride {
   final int rideId;
   final String? passengerPhone;
   final String? driverPhone;
+  final String? driverName;
+  final String? driverUpiId;
   final String pickupLocation; // full route origin (A→C)
   final String destination; // full route destination (A→C)
   /// Rider's own boarding point — populated when the backend returns a
@@ -23,6 +25,8 @@ class Ride {
     required this.rideId,
     this.passengerPhone,
     this.driverPhone,
+    this.driverName,
+    this.driverUpiId,
     required this.pickupLocation,
     required this.destination,
     String? passengerPickup,
@@ -44,6 +48,8 @@ class Ride {
       passengerPhone:
           (json['passengerPhone'] ?? json['passengerEmail'])?.toString(),
       driverPhone: (json['driverPhone'] ?? json['driverEmail'])?.toString(),
+      driverName: json['driverName']?.toString(),
+      driverUpiId: json['driverUpiId']?.toString(),
       pickupLocation: json['pickupLocation']?.toString() ?? '',
       destination: json['destination']?.toString() ?? '',
       // Try several naming conventions for the rider's own boarding/alighting.

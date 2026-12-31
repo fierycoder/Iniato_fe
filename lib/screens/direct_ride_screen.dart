@@ -16,6 +16,7 @@ import '../services/websocket_service.dart';
 import '../widgets/iniato_button.dart';
 import '../widgets/iniato_components.dart';
 import '../widgets/iniato_illustrations.dart';
+import '../widgets/ride_payment_card.dart';
 import 'main_nav_screen.dart';
 
 /// Passenger Point-to-Point (Direct) Ride tracking & completion screen.
@@ -190,6 +191,8 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
   }
 
   Future<void> _poll() async {
+    // Skip fallback REST polling while WebSocket is live.
+    if (_wsService.isConnected) return;
     final latest = await DirectRideService.getRide(_ride.id);
     if (latest != null && mounted) {
       setState(() => _ride = latest);
@@ -347,11 +350,11 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
       return Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                const SizedBox(height: 12),
                 Container(
                   width: 88,
                   height: 88,
@@ -417,12 +420,15 @@ class _DirectRideScreenState extends State<DirectRideScreen> {
                 ),
                 if (_ride.estimatedFare != null) ...[
                   const SizedBox(height: 16),
-                  IniatoFareCard(
-                    label: 'Total fare (Cash / UPI)',
-                    amountText: '₹${_ride.estimatedFare!.toStringAsFixed(0)}',
+                  RidePaymentCard(
+                    amount: _ride.estimatedFare!,
+                    convenienceFee: _ride.convenienceFee,
+                    driverName: _ride.driverName,
+                    driverUpiId: _ride.driverUpiId,
+                    note: 'Iniato Direct Ride #${_ride.id}',
                   ),
                 ],
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 IniatoButton(
                   label: 'Return home',
                   height: 56,

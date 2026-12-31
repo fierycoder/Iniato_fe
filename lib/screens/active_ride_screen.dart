@@ -76,11 +76,17 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   String? _pendingDroppedPhone;
   double? _pendingDroppedFare;
   double? _pendingDroppedDist;
+  double? _pendingDroppedFee;
+  String? _pendingDroppedDriverName;
+  String? _pendingDroppedDriverUpi;
 
   // Queued RIDE_COMPLETED event that arrived before phone loaded
   bool _pendingRideCompleted = false;
   double? _pendingCompletedFare;
   double? _pendingCompletedDist;
+  double? _pendingCompletedFee;
+  String? _pendingCompletedDriverName;
+  String? _pendingCompletedDriverUpi;
 
   // Queued PASSENGER_ADDED that arrived before phone loaded
   bool _pendingPassengerAdded = false;
@@ -89,8 +95,13 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   late final String _boardingOtp;
 
   /// Navigate to RideCompleteScreen, using the dynamically settled fare if available.
-  Future<void> _navigateToComplete(
-      {double? serverFare, double? serverDist}) async {
+  Future<void> _navigateToComplete({
+    double? serverFare,
+    double? serverDist,
+    double? serverFee,
+    String? driverName,
+    String? driverUpiId,
+  }) async {
     if (!mounted) return;
     FareEstimate? estimate;
 
@@ -100,6 +111,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
         perPassengerFare: resolvedFare,
         distanceKm: serverDist ?? 0,
         totalFare: resolvedFare,
+        convenienceFee: serverFee ?? 0.0,
       );
     } else if (widget.pickupLat != 0.0 && widget.destLat != 0.0) {
       estimate = await RideService.estimateFare(
@@ -120,6 +132,8 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
           fareEstimate: estimate,
           riderPickup: widget.pickupName,
           riderDest: widget.destName,
+          driverName: driverName ?? widget.ride.driverName,
+          driverUpiId: driverUpiId ?? widget.ride.driverUpiId,
         ),
       ),
     );
@@ -190,13 +204,25 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       final pendingPhone = _pendingDroppedPhone!;
       final fare = _pendingDroppedFare;
       final dist = _pendingDroppedDist;
+      final fee = _pendingDroppedFee;
+      final dName = _pendingDroppedDriverName;
+      final dUpi = _pendingDroppedDriverUpi;
       _pendingDroppedPhone = null;
       _pendingDroppedFare = null;
       _pendingDroppedDist = null;
+      _pendingDroppedFee = null;
+      _pendingDroppedDriverName = null;
+      _pendingDroppedDriverUpi = null;
       if (pendingPhone == phone) {
         _alreadyDropped = true;
         if (mounted) {
-          _navigateToComplete(serverFare: fare, serverDist: dist);
+          _navigateToComplete(
+            serverFare: fare,
+            serverDist: dist,
+            serverFee: fee,
+            driverName: dName,
+            driverUpiId: dUpi,
+          );
         }
         return;
       }
@@ -206,11 +232,23 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
     if (_pendingRideCompleted && !_alreadyDropped) {
       final fare = _pendingCompletedFare;
       final dist = _pendingCompletedDist;
+      final fee = _pendingCompletedFee;
+      final dName = _pendingCompletedDriverName;
+      final dUpi = _pendingCompletedDriverUpi;
       _pendingRideCompleted = false;
       _pendingCompletedFare = null;
       _pendingCompletedDist = null;
+      _pendingCompletedFee = null;
+      _pendingCompletedDriverName = null;
+      _pendingCompletedDriverUpi = null;
       if (mounted) {
-        _navigateToComplete(serverFare: fare, serverDist: dist);
+        _navigateToComplete(
+          serverFare: fare,
+          serverDist: dist,
+          serverFee: fee,
+          driverName: dName,
+          driverUpiId: dUpi,
+        );
       }
     }
   }
@@ -297,17 +335,35 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
               event.data['passengerEmail']) as String?;
           final fare = (event.data['fareAmount'] as num?)?.toDouble();
           final dist = (event.data['distanceKm'] as num?)?.toDouble();
+          final fee = (event.data['convenienceFee'] as num?)?.toDouble();
+          final dName = event.data['driverName']?.toString();
+          final dUpi = event.data['driverUpiId']?.toString();
           // null identifier = broadcast drop → navigate all riders
           if (droppedPhone == null) {
             _alreadyDropped = true;
-            _navigateToComplete(serverFare: fare, serverDist: dist);
+            _navigateToComplete(
+              serverFare: fare,
+              serverDist: dist,
+              serverFee: fee,
+              driverName: dName,
+              driverUpiId: dUpi,
+            );
           } else if (_myPhone == null) {
             _pendingDroppedPhone = droppedPhone;
             _pendingDroppedFare = fare;
             _pendingDroppedDist = dist;
+            _pendingDroppedFee = fee;
+            _pendingDroppedDriverName = dName;
+            _pendingDroppedDriverUpi = dUpi;
           } else if (droppedPhone == _myPhone) {
             _alreadyDropped = true;
-            _navigateToComplete(serverFare: fare, serverDist: dist);
+            _navigateToComplete(
+              serverFare: fare,
+              serverDist: dist,
+              serverFee: fee,
+              driverName: dName,
+              driverUpiId: dUpi,
+            );
           }
           break;
         case 'RIDE_COMPLETED':
@@ -316,6 +372,10 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
               event.data['passengerEmail']) as String?;
           final completedFare = (event.data['fareAmount'] as num?)?.toDouble();
           final completedDist = (event.data['distanceKm'] as num?)?.toDouble();
+          final completedFee =
+              (event.data['convenienceFee'] as num?)?.toDouble();
+          final completedDriverName = event.data['driverName']?.toString();
+          final completedDriverUpi = event.data['driverUpiId']?.toString();
           if (completedPhone != null &&
               _myPhone != null &&
               completedPhone != _myPhone) break;
@@ -323,10 +383,18 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
             _pendingRideCompleted = true;
             _pendingCompletedFare = completedFare;
             _pendingCompletedDist = completedDist;
+            _pendingCompletedFee = completedFee;
+            _pendingCompletedDriverName = completedDriverName;
+            _pendingCompletedDriverUpi = completedDriverUpi;
             break;
           }
           _navigateToComplete(
-              serverFare: completedFare, serverDist: completedDist);
+            serverFare: completedFare,
+            serverDist: completedDist,
+            serverFee: completedFee,
+            driverName: completedDriverName,
+            driverUpiId: completedDriverUpi,
+          );
           break;
       }
     });

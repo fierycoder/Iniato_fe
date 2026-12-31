@@ -40,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _checkAuth() async {
-    await Future.delayed(const Duration(seconds: 2));
+    await Future.delayed(const Duration(milliseconds: 400));
     final loggedIn = await AuthService.isLoggedIn();
     if (!mounted) return;
     Navigator.pushReplacement(

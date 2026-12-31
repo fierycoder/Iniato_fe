@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -33,6 +34,9 @@ class _SearchScreenState extends State<SearchScreen> {
   List<_GeoResult> _searchResults = [];
   List<SavedPlace> _recentPlaces = [];
   bool _editingPickup = false;
+  Timer? _debounceTimer;
+  int _searchSeq = 0;
+  final Map<String, List<_GeoResult>> _queryCache = {};
 
   double? _pickupLat, _pickupLng;
   double? _destLat, _destLng;
@@ -55,6 +59,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _pickupController.dispose();
     _destController.dispose();
     super.dispose();
@@ -67,11 +72,39 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Future<void> _searchPlaces(String query) async {
-    if (query.trim().length < 3) {
-      setState(() => _searchResults = []);
+  void _searchPlaces(String query) {
+    _debounceTimer?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.length < 3) {
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
       return;
     }
+
+    final cacheKey = trimmed.toLowerCase();
+    final cached = _queryCache[cacheKey];
+    if (cached != null) {
+      setState(() {
+        _searchResults = cached;
+        _isSearching = false;
+      });
+      return;
+    }
+
+    final seq = ++_searchSeq;
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
+      _executeSearchPlaces(trimmed, cacheKey, seq);
+    });
+  }
+
+  Future<void> _executeSearchPlaces(
+    String query,
+    String cacheKey,
+    int seq,
+  ) async {
+    if (!mounted) return;
     setState(() => _isSearching = true);
 
     try {
@@ -121,11 +154,12 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       }
 
-      if (mounted) {
-        setState(() => _searchResults = results);
-      }
+      if (!mounted || seq != _searchSeq) return;
+      if (_queryCache.length > 30) _queryCache.clear();
+      _queryCache[cacheKey] = results;
+      setState(() => _searchResults = results);
     } catch (_) {}
-    if (mounted) setState(() => _isSearching = false);
+    if (mounted && seq == _searchSeq) setState(() => _isSearching = false);
   }
 
   Future<void> _selectResult(_GeoResult result) async {

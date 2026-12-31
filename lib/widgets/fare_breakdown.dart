@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/design_system.dart';
 import '../models/fare_estimate.dart';
+import 'ride_payment_card.dart';
 
 /// Widget displaying fare breakdown: distance, total, per-passenger share (Concept C).
 class FareBreakdownWidget extends StatelessWidget {
@@ -24,15 +25,31 @@ class FareBreakdownWidget extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _buildRow('Distance', '${fare.distanceKm.toStringAsFixed(1)} km'),
-          const Divider(height: 18, color: IniatoColors.border),
-          _buildRow('Total fare', '₹${fare.totalFare.toStringAsFixed(0)}'),
-          const Divider(height: 18, color: IniatoColors.border),
+          if (fare.distanceKm > 0) ...[
+            _buildRow('Distance', '${fare.distanceKm.toStringAsFixed(1)} km'),
+            const Divider(height: 18, color: IniatoColors.border),
+          ],
+          if (fare.totalFare > fare.perPassengerFare + 0.01) ...[
+            _buildRow('Pool total', formatInr(fare.totalFare)),
+            const Divider(height: 18, color: IniatoColors.border),
+          ],
           _buildRow(
             'Your share ($passengers ${passengers == 1 ? 'rider' : 'riders'})',
-            '₹${fare.perPassengerFare.toStringAsFixed(0)}',
+            formatInr(fare.perPassengerFare),
             isHighlighted: true,
           ),
+          if (fare.convenienceFee > 0) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Includes ${formatInr(fare.convenienceFee)} platform fee (already included)',
+                style: IniatoTypography.caption.copyWith(
+                  color: IniatoColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
